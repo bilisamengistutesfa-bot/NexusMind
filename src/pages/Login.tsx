@@ -1,0 +1,317 @@
+
+import React, { useState, useEffect } from 'react';
+import { useNavigate, useLocation } from 'react-router-dom';
+import { User } from '../types';
+import { GoogleAuthProvider, signInWithPopup, signInWithRedirect, getRedirectResult } from 'firebase/auth';
+import { auth } from '../firebase';
+import { authApi } from '../lib/backendApi';
+
+interface LoginProps {
+  onLogin: (user: User) => void;
+}
+
+const Login: React.FC<LoginProps> = ({ onLogin }) => {
+  const navigate = useNavigate();
+  const location = useLocation();
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [error, setError] = useState('');
+  const [loading, setLoading] = useState(false);
+  const [googleLoading, setGoogleLoading] = useState(false);
+
+  // Handle redirect result from Google sign-in
+  useEffect(() => {
+    const handleRedirectResult = async () => {
+      try {
+        const result = await getRedirectResult(auth);
+        if (result) {
+          console.log('Redirect sign-in successful, user:', result.user.uid);
+          const firebaseUser = result.user;
+
+          // First check if user already exists in localStorage (from signup)
+          const existingUsers = JSON.parse(localStorage.getItem('nexus_users') || '[]');
+          const storedUser = existingUsers.find((u: User) => u.id === firebaseUser.uid);
+
+          // Use stored user data if available, otherwise create from Firebase data
+          const user: User = storedUser || {
+            id: firebaseUser.uid,
+            name: firebaseUser.displayName || firebaseUser.email?.split('@')[0] || 'User',
+            username: firebaseUser.displayName?.toLowerCase().replace(/\s+/g, '') || firebaseUser.email?.split('@')[0] || 'user',
+            email: firebaseUser.email || '',
+            avatar: firebaseUser.photoURL || 'https://via.placeholder.com/40',
+            reputation: 0,
+          };
+
+          // Save/update user to localStorage for searchability
+          if (!storedUser) {
+            existingUsers.push(user);
+            localStorage.setItem('nexus_users', JSON.stringify(existingUsers));
+          }
+
+          // Also save current user directly for immediate access
+          localStorage.setItem('nexus_current_user', JSON.stringify(user));
+
+          onLogin(user);
+        }
+      } catch (err: any) {
+        console.error('Redirect result error:', err);
+        setError(err.message || 'Failed to complete sign-in');
+      }
+    };
+
+    handleRedirectResult();
+  }, [onLogin]);
+
+  const handleLogin = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!email || !password) {
+      setError('Please enter email and password.');
+      return;
+    }
+
+    setLoading(true);
+    setError('');
+
+    try {
+      // Login via backend API
+      const response = await authApi.login(email, password) as any;
+
+      if (!response.success || !response.user) {
+        throw new Error(response.user ? 'Login failed' : 'Backend login failed');
+      }
+
+      const backendUser = response.user;
+      console.log('User logged in via backend:', backendUser);
+
+      // Create user object
+      const user: User = {
+        id: backendUser.firebaseUid,
+        name: backendUser.name,
+        username: backendUser.username,
+        email: backendUser.email,
+        avatar: backendUser.avatar,
+        reputation: backendUser.reputation,
+      };
+
+      localStorage.setItem('nexus_current_user', JSON.stringify(user));
+      
+      // Also save to nexus_users for persistence
+      const existingUsers = JSON.parse(localStorage.getItem('nexus_users') || '[]');
+      const userIndex = existingUsers.findIndex((u: User) => u.id === user.id);
+      if (userIndex !== -1) {
+        existingUsers[userIndex] = user;
+      } else {
+        existingUsers.push(user);
+      }
+      localStorage.setItem('nexus_users', JSON.stringify(existingUsers));
+
+      // Check if user has completed onboarding
+      const onboardingCompleteKey = `nexus_onboarding_complete_${user.id}`;
+      const hasCompletedOnboarding = localStorage.getItem(onboardingCompleteKey) === 'true';
+      
+      if (!hasCompletedOnboarding) {
+        // Clear global onboarding flag to force onboarding for this user
+        localStorage.removeItem('nexus_onboarding_complete');
+      }
+
+      onLogin(user);
+      
+      // Redirect to the page user was trying to access
+      const redirectPath = localStorage.getItem('nexus_redirect_after_login');
+      if (redirectPath) {
+        localStorage.removeItem('nexus_redirect_after_login');
+        navigate(redirectPath);
+      }
+    } catch (err: any) {
+      console.error('Login error:', err);
+      setError(err.message || err.error || 'Failed to login. Please check your credentials.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleGoogleSignIn = async () => {
+    setGoogleLoading(true);
+    setError('');
+
+    try {
+      const provider = new GoogleAuthProvider();
+      
+      // Add custom parameters to ensure consistent behavior
+      provider.setCustomParameters({
+        prompt: 'select_account',
+        login_hint: email || undefined
+      });
+
+      // Add required scopes for profile information
+      provider.addScope('profile');
+      provider.addScope('email');
+
+      console.log('Initiating Google sign-in...');
+      
+      const userCredential = await signInWithPopup(auth, provider);
+      const firebaseUser = userCredential.user;
+      const idToken = await firebaseUser.getIdToken();
+
+      // Verify token with backend and get JWT, sending Google profile info
+      const backendAuth = await authApi.verifyToken(idToken, {
+        photoURL: firebaseUser.photoURL,
+        displayName: firebaseUser.displayName
+      });
+
+      // Create user object
+      const user: User = {
+        id: firebaseUser.uid,
+        name: firebaseUser.displayName || firebaseUser.email?.split('@')[0] || 'User',
+        username: firebaseUser.displayName?.toLowerCase().replace(/\s+/g, '') || firebaseUser.email?.split('@')[0] || 'user',
+        email: firebaseUser.email || '',
+        avatar: firebaseUser.photoURL || '',
+        reputation: 0,
+      };
+
+      // Store Firebase ID token for API authentication
+      localStorage.setItem('nexus_jwt_token', idToken);
+      localStorage.setItem('nexus_current_user', JSON.stringify(user));
+      
+      // Also save to nexus_users for persistence
+      const existingUsers = JSON.parse(localStorage.getItem('nexus_users') || '[]');
+      const userIndex = existingUsers.findIndex((u: User) => u.id === firebaseUser.uid);
+      if (userIndex !== -1) {
+        existingUsers[userIndex] = user;
+      } else {
+        existingUsers.push(user);
+      }
+      localStorage.setItem('nexus_users', JSON.stringify(existingUsers));
+
+      // Check if user has completed onboarding
+      const onboardingCompleteKey = `nexus_onboarding_complete_${firebaseUser.uid}`;
+      const hasCompletedOnboarding = localStorage.getItem(onboardingCompleteKey) === 'true';
+      
+      if (!hasCompletedOnboarding) {
+        // Clear global onboarding flag to force onboarding for this user
+        localStorage.removeItem('nexus_onboarding_complete');
+      }
+
+      onLogin(user);
+    } catch (err: any) {
+      console.error('Google sign-in error:', err);
+      
+      // Handle specific error cases
+      if (err.code === 'auth/popup-blocked') {
+        setError('Popup was blocked by your browser. Please allow popups for this site and try again.');
+      } else if (err.code === 'auth/popup-closed-by-user') {
+        setError('Sign-in was cancelled. Please try again.');
+      } else if (err.code === 'auth/cancelled-popup-request') {
+        setError('Multiple popups were opened. Please close other popups and try again.');
+      } else if (err.code === 'auth/account-exists-with-different-credential') {
+        setError('An account already exists with the same email address but different sign-in method.');
+      } else if (err.code === 'auth/unauthorized-domain') {
+        setError('This domain is not authorized for Google sign-in. Please add your domain to Firebase Console authorized domains.');
+      } else {
+        setError(err.message || 'Failed to sign in with Google. Please try again.');
+      }
+    } finally {
+      setGoogleLoading(false);
+    }
+  };
+
+  return (
+    <div className="min-h-screen bg-[#F0F2F5] flex flex-col items-center justify-center p-4">
+      <div className="w-full max-w-[1000px] flex flex-col lg:flex-row items-center lg:items-start lg:justify-between gap-8 mt-8">
+        
+        {/* Left Branding */}
+        <div className="flex-1 text-center lg:text-left pt-16">
+          <h1 className="text-[#1877F2] text-6xl font-bold mb-4 tracking-tighter">NexusMind</h1>
+          <p className="text-2xl font-medium leading-tight max-w-[500px]">
+            Every problem has a solver. Connect with experts to share and tackle challenges together.
+          </p>
+        </div>
+
+        {/* Right Form */}
+        <div className="w-full max-w-[400px] pt-16">
+          <div className="bg-white p-4 shadow-xl rounded-xl">
+            <form onSubmit={handleLogin} className="space-y-4">
+              <input 
+                type="text" 
+                placeholder="Email address or phone number" 
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                className="w-full border border-gray-300 p-3 rounded-lg focus:outline-none focus:ring-1 focus:ring-blue-500 text-[17px]"
+              />
+              <input 
+                type="password" 
+                placeholder="Password" 
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                className="w-full border border-gray-300 p-3 rounded-lg focus:outline-none focus:ring-1 focus:ring-blue-500 text-[17px]"
+              />
+              {error && <p className="text-red-500 text-sm text-center">{error}</p>}
+              <button 
+                type="submit"
+                disabled={loading}
+                className="w-full bg-[#1877F2] hover:bg-blue-600 text-white font-bold py-3 rounded-lg text-xl transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+              >
+                {loading ? 'Logging in...' : 'Log In'}
+              </button>
+              
+              {/* Google Sign-In Button */}
+              <button
+                type="button"
+                onClick={handleGoogleSignIn}
+                disabled={googleLoading}
+                className="w-full flex items-center justify-center gap-3 bg-white border border-gray-300 hover:bg-gray-50 text-gray-700 font-medium py-3 rounded-lg text-[17px] transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+              >
+                <svg className="w-5 h-5" viewBox="0 0 24 24">
+                  <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"/>
+                  <path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"/>
+                  <path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z"/>
+                  <path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z"/>
+                </svg>
+                {googleLoading ? 'Signing in with Google...' : 'Sign in with Google'}
+              </button>
+              
+              <div className="text-center">
+                <a href="#" className="text-blue-500 text-sm hover:underline">Forgotten password?</a>
+              </div>
+              <hr />
+              <div className="text-center pt-2 pb-1">
+                <button 
+                  type="button"
+                  onClick={() => navigate('/signup')}
+                  className="bg-[#42B72A] hover:bg-[#36a420] text-white font-bold px-4 py-3 rounded-lg text-[17px] transition-colors"
+                >
+                  Create New Account
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      </div>
+
+      <footer className="mt-auto py-10 w-full max-w-[1000px] text-gray-500 text-xs">
+        <hr className="my-2" />
+        <div className="flex flex-wrap gap-x-4 gap-y-2">
+          <span>Sign Up</span>
+          <span>Log In</span>
+          <span>Inspire Hub</span>
+          <span>Videos</span>
+          <span>Marketplace</span>
+          <span>Groups</span>
+          <span>Collaborate</span>
+          <span>Solutions</span>
+          <span>Connect</span>
+          <span>Solve</span>
+          <span>Grow</span>
+          <span>Profile</span>
+          <span>Messages</span>
+          <span>Notifications</span>
+          <span>Search</span>
+          <span>Help Center</span>
+        </div>
+        <p className="mt-4">Connect.Solve.Grow © 2026</p>
+      </footer>
+    </div>
+  );
+};
+
+export default Login;
