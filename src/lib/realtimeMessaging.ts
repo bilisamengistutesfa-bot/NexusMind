@@ -36,6 +36,7 @@ export const getOrCreateConversation = async (
   user2Avatar: string
 ): Promise<string> => {
   try {
+    console.log('Checking for existing conversation between:', userId1, 'and', userId2);
     // Check if conversation already exists
     const conversationsRef = ref(database, 'conversations');
     const snapshot = await get(conversationsRef);
@@ -46,11 +47,13 @@ export const getOrCreateConversation = async (
         const conv = conversations[convId];
         const participants = Object.keys(conv.participants || {});
         if (participants.includes(userId1) && participants.includes(userId2) && participants.length === 2) {
+          console.log('Found existing conversation:', convId);
           return convId;
         }
       }
     }
 
+    console.log('Creating new conversation between:', userId1, 'and', userId2);
     // Create new conversation
     const newConversationRef = push(conversationsRef);
     const conversationId = newConversationRef.key;
@@ -67,6 +70,7 @@ export const getOrCreateConversation = async (
       createdAt: Date.now()
     });
 
+    console.log('Created new conversation with ID:', conversationId);
     return conversationId;
   } catch (error) {
     console.error('Error creating conversation:', error);
@@ -130,7 +134,7 @@ export const sendMessage = async (
           undefined, // postId
           conversationId,
           undefined, // solutionId
-          `/messages?userId=${senderId}`
+          `/messages?conversationId=${conversationId}`
         );
         console.log('Message notification created for recipient:', recipientId);
       } catch (notificationError) {
@@ -149,16 +153,24 @@ export const listenToMessages = (
   conversationId: string,
   callback: (messages: Message[]) => void
 ): (() => void) => {
+  console.log('Starting to listen to messages for conversation:', conversationId);
   const messagesRef = ref(database, `conversations/${conversationId}/messages`);
   
   const unsubscribe = onValue(messagesRef, (snapshot: DataSnapshot) => {
     if (snapshot.exists()) {
       const messages: Message[] = [];
       snapshot.forEach((childSnapshot: DataSnapshot) => {
-        messages.push(childSnapshot.val());
+        const msg = childSnapshot.val();
+        // Ensure the message has an ID
+        if (!msg.id && childSnapshot.key) {
+          msg.id = childSnapshot.key;
+        }
+        messages.push(msg);
       });
+      console.log('Received messages from Firebase:', messages.length);
       callback(messages.sort((a, b) => a.timestamp - b.timestamp));
     } else {
+      console.log('No messages found in conversation:', conversationId);
       callback([]);
     }
   });
@@ -171,6 +183,7 @@ export const listenToConversations = (
   userId: string,
   callback: (conversations: Conversation[]) => void
 ): (() => void) => {
+  console.log('Starting to listen to conversations for user:', userId);
   const conversationsRef = ref(database, 'conversations');
   
   const unsubscribe = onValue(conversationsRef, (snapshot: DataSnapshot) => {
@@ -182,8 +195,10 @@ export const listenToConversations = (
           conversations.push({ id: childSnapshot.key, ...conv });
         }
       });
+      console.log('Received conversations from Firebase:', conversations.length);
       callback(conversations.sort((a, b) => b.lastMessageTime - a.lastMessageTime));
     } else {
+      console.log('No conversations found for user:', userId);
       callback([]);
     }
   });

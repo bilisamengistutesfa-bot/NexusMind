@@ -76,7 +76,7 @@ export const createNotification = async (
     if (solutionId !== undefined) notificationData.solutionId = solutionId;
     if (actionUrl !== undefined) notificationData.actionUrl = actionUrl;
 
-    await push(notificationsRef, notificationData);
+    await update(newNotificationRef, notificationData);
   } catch (error) {
     console.error('Error creating notification:', error);
     throw error;

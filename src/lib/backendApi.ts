@@ -104,6 +104,12 @@ export const postsApi = {
   
   reportPost: async (postId: string, reason: string) => 
     withFallback(() => apiClient.post(`/posts/${postId}/report`, { reason }), { success: true }),
+
+  repostPost: async (postId: string, userId: string) => 
+    withFallback(() => apiClient.post(`/posts/${postId}/repost`, { userId }), { success: true }),
+
+  getReposts: async (postId: string) => 
+    withFallback(() => apiClient.get<any[]>(`/posts/${postId}/reposts`), []),
 };
 
 export const commentsApi = {

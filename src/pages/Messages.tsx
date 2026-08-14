@@ -60,11 +60,22 @@ const Messages: React.FC<MessagesProps> = ({ user }) => {
 
       setLoadingConversations(false);
 
+      // Check if conversationId parameter is present (from notification)
+      const targetConversationId = searchParams.get('conversationId');
       // Check if userId parameter is present (from public profile message button)
       const targetUserId = searchParams.get('userId');
       const targetUserName = searchParams.get('name');
       const targetUserAvatar = searchParams.get('avatar');
       const targetUsername = searchParams.get('username');
+
+      // If conversationId is present from notification, select that conversation
+      if (targetConversationId) {
+        const targetConv = transformedConversations.find(conv => conv.id === targetConversationId);
+        if (targetConv) {
+          setSelectedChat(targetConv.id);
+          setFirebaseConversationId(targetConv.id);
+        }
+      }
 
       // If no conversations from Firebase, add demo content
       if (transformedConversations.length === 0) {
@@ -139,7 +150,7 @@ const Messages: React.FC<MessagesProps> = ({ user }) => {
             try {
               const targetUserData = await userApi.getUser(targetUserId);
               const newConv: Conversation = {
-                id: `new-conv-${Date.now()}`,
+                id: `new-conv-${Date.now()}`, // Temporary ID, will be replaced with Firebase ID when message is sent
                 participants: [
                   {
                     id: targetUserId,
@@ -205,58 +216,28 @@ const Messages: React.FC<MessagesProps> = ({ user }) => {
             setSelectedChat(existingConv.id);
             setFirebaseConversationId(existingConv.id); // Set Firebase conversation ID
           } else {
-            // Fetch real user data for new conversation
-            const fetchTargetUser = async () => {
-              try {
-                const targetUserData = await userApi.getUser(targetUserId);
-                const newConv: Conversation = {
-                  id: `new-conv-${Date.now()}`,
-                  participants: [
-                    {
-                      id: targetUserId,
-                      name: targetUserData.name || targetUserName || 'New Contact',
-                      username: targetUserData.username || targetUsername || 'newcontact',
-                      email: (targetUserData as any).email || '',
-                      avatar: targetUserData.avatar || targetUserAvatar || 'https://picsum.photos/seed/newcontact/100/100',
-                      reputation: targetUserData.reputation || 0
-                    },
-                    user
-                  ],
-                  messages: [],
-                  lastMessage: 'Start a conversation',
-                  time: 'Just now',
-                  timestamp: Date.now()
-                };
-                setConversations([newConv, ...transformedConversations]);
-                setSelectedChat(newConv.id);
-                setFirebaseConversationId(null); // Will be set when message is sent
-              } catch (error) {
-                console.error('Error fetching target user:', error);
-                // Fallback to URL parameters if fetch fails
-                const newConv: Conversation = {
-                  id: `new-conv-${Date.now()}`,
-                  participants: [
-                    {
-                      id: targetUserId,
-                      name: targetUserName || 'New Contact',
-                      username: targetUsername || 'newcontact',
-                      email: '',
-                      avatar: targetUserAvatar || 'https://picsum.photos/seed/newcontact/100/100',
-                      reputation: 0
-                    },
-                    user
-                  ],
-                  messages: [],
-                  lastMessage: 'Start a conversation',
-                  time: 'Just now',
-                  timestamp: Date.now()
-                };
-                setConversations([newConv, ...transformedConversations]);
-                setSelectedChat(newConv.id);
-                setFirebaseConversationId(null); // Will be set when message is sent
-              }
+            // Create a temporary conversation that will sync with Firebase when message is sent
+            const tempConv: Conversation = {
+              id: `temp-conv-${Date.now()}`,
+              participants: [
+                {
+                  id: targetUserId,
+                  name: targetUserName || 'New Contact',
+                  username: targetUsername || 'newcontact',
+                  email: '',
+                  avatar: targetUserAvatar || 'https://picsum.photos/seed/newcontact/100/100',
+                  reputation: 0
+                },
+                user
+              ],
+              messages: [],
+              lastMessage: 'Start a conversation',
+              time: 'Just now',
+              timestamp: Date.now()
             };
-            fetchTargetUser();
+            setConversations([tempConv, ...transformedConversations]);
+            setSelectedChat(tempConv.id);
+            setFirebaseConversationId(null); // Will be set when message is sent
           }
         } else if (transformedConversations.length > 0 && window.innerWidth >= 768 && !selectedChat) {
           setSelectedChat(transformedConversations[0].id);
@@ -273,8 +254,8 @@ const Messages: React.FC<MessagesProps> = ({ user }) => {
     if (!selectedChat) return;
 
     setLoadingMessages(true);
-    // Use Firebase conversation ID if available, otherwise use selected chat ID
-    const conversationToListen = firebaseConversationId || selectedChat;
+    // Use the actual conversation ID (should be Firebase ID after sync)
+    const conversationToListen = selectedChat;
     
     const unsubscribe = listenToMessages(conversationToListen, (firebaseMessages) => {
       const transformedMessages: Message[] = firebaseMessages.map(msg => ({
@@ -287,14 +268,8 @@ const Messages: React.FC<MessagesProps> = ({ user }) => {
 
       setConversations(prev => prev.map(conv => {
         if (conv.id === selectedChat) {
-          // Only update if Firebase has messages, otherwise keep existing messages
-          if (transformedMessages.length > 0) {
-            return { ...conv, messages: transformedMessages };
-          } else if (conv.messages.length > 0) {
-            // Keep existing messages if Firebase returns empty but we have local messages
-            return conv;
-          }
-          return { ...conv, messages: [] };
+          // Always update with Firebase messages - this is the source of truth
+          return { ...conv, messages: transformedMessages };
         }
         return conv;
       }));
@@ -302,7 +277,7 @@ const Messages: React.FC<MessagesProps> = ({ user }) => {
     });
 
     return () => unsubscribe();
-  }, [selectedChat, firebaseConversationId]);
+  }, [selectedChat]);
 
   // Auto-scroll to bottom when messages change
   useEffect(() => {
@@ -414,6 +389,17 @@ const Messages: React.FC<MessagesProps> = ({ user }) => {
       // Store Firebase conversation ID for real-time listening
       setFirebaseConversationId(firebaseConvId);
 
+      // Update the conversation ID in our local state to match Firebase
+      setConversations(prev => prev.map(conv => {
+        if (conv.id === selectedChat) {
+          return { ...conv, id: firebaseConvId };
+        }
+        return conv;
+      }));
+
+      // Update selected chat to use Firebase conversation ID
+      setSelectedChat(firebaseConvId);
+
       // Send message via Firebase
       await sendMessage(
         firebaseConvId,
@@ -427,30 +413,6 @@ const Messages: React.FC<MessagesProps> = ({ user }) => {
 
       console.log('Message sent successfully');
       
-      // Immediately update local state to show the message
-      const newMessage: Message = {
-        id: `local-${Date.now()}`,
-        senderId: user.id,
-        text: messageText.trim(),
-        timestamp: Date.now(),
-        imageUrl: selectedImage || undefined
-      };
-
-      setConversations(prev => prev.map(conv => {
-        if (conv.id === selectedChat) {
-          // Replace local message with Firebase message when it arrives
-          const messagesWithoutLocal = conv.messages.filter(m => !m.id.startsWith('local-'));
-          return { 
-            ...conv, 
-            messages: [...messagesWithoutLocal, newMessage],
-            lastMessage: messageText.trim() || 'Image',
-            time: 'Just now',
-            timestamp: Date.now()
-          };
-        }
-        return conv;
-      }));
-
       setMessageText('');
       setSelectedImage(null);
       if (fileInputRef.current) {

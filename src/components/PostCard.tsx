@@ -36,6 +36,8 @@ const PostCard: React.FC<PostCardProps> = ({ post, currentUser, onVote }) => {
   const [replyText, setReplyText] = useState('');
   const [copySuccess, setCopySuccess] = useState(false);
   const [isSaved, setIsSaved] = useState(false);
+  const [isReposted, setIsReposted] = useState(false);
+  const [repostCount, setRepostCount] = useState(0);
 
   // Load comments when solutions section is shown
   useEffect(() => {
@@ -53,6 +55,23 @@ const PostCard: React.FC<PostCardProps> = ({ post, currentUser, onVote }) => {
       setIsSaved(isPostSaved);
     } catch (error) {
       console.error('Error checking saved status:', error);
+    }
+  }, [post.id, currentUser.id]);
+
+  // Check if post is already reposted on mount
+  useEffect(() => {
+    try {
+      const repostsKey = `nexus_reposts_${currentUser.id}`;
+      const reposts = JSON.parse(localStorage.getItem(repostsKey) || '[]');
+      const isPostReposted = reposts.some((item: any) => item.postId === post.id);
+      setIsReposted(isPostReposted);
+      
+      // Count total reposts from localStorage
+      const allRepostsKey = `nexus_all_reposts_${post.id}`;
+      const allReposts = JSON.parse(localStorage.getItem(allRepostsKey) || '[]');
+      setRepostCount(allReposts.length);
+    } catch (error) {
+      console.error('Error checking repost status:', error);
     }
   }, [post.id, currentUser.id]);
 
@@ -216,9 +235,99 @@ const PostCard: React.FC<PostCardProps> = ({ post, currentUser, onVote }) => {
     setShowSolutions(prev => !prev);
   };
 
-  const handleReportPost = () => {
+  const handleReportPost = async () => {
     setShowMenu(false);
-    alert('This feature is currently unavailable. It will be available in a future update.');
+    
+    const reason = prompt('Please provide a reason for reporting this post:');
+    if (!reason || !reason.trim()) {
+      alert('Report cancelled. A reason is required.');
+      return;
+    }
+    
+    try {
+      await postsApi.reportPost(post.id, reason.trim());
+      alert('Post reported successfully. Thank you for helping keep the community safe.');
+    } catch (error) {
+      console.error('Failed to report post:', error);
+      alert('Failed to report post. Please try again.');
+    }
+  };
+
+  const handleRepostPost = async () => {
+    setShowMenu(false);
+    
+    try {
+      if (isReposted) {
+        // Remove repost
+        await postsApi.repostPost(post.id, currentUser.id);
+        setIsReposted(false);
+        setRepostCount(prev => Math.max(0, prev - 1));
+        
+        // Update localStorage
+        const repostsKey = `nexus_reposts_${currentUser.id}`;
+        const reposts = JSON.parse(localStorage.getItem(repostsKey) || '[]');
+        const updatedReposts = reposts.filter((item: any) => item.postId !== post.id);
+        localStorage.setItem(repostsKey, JSON.stringify(updatedReposts));
+        
+        // Update all reposts count
+        const allRepostsKey = `nexus_all_reposts_${post.id}`;
+        const allReposts = JSON.parse(localStorage.getItem(allRepostsKey) || '[]');
+        const updatedAllReposts = allReposts.filter((item: any) => item.userId !== currentUser.id);
+        localStorage.setItem(allRepostsKey, JSON.stringify(updatedAllReposts));
+        
+        console.log('Post un-reposted:', post.id);
+      } else {
+        // Add repost
+        await postsApi.repostPost(post.id, currentUser.id);
+        setIsReposted(true);
+        setRepostCount(prev => prev + 1);
+        
+        // Update localStorage
+        const repostsKey = `nexus_reposts_${currentUser.id}`;
+        const reposts = JSON.parse(localStorage.getItem(repostsKey) || '[]');
+        const newRepost = {
+          postId: post.id,
+          userId: currentUser.id,
+          userName: currentUser.name,
+          userAvatar: currentUser.avatar,
+          timestamp: Date.now()
+        };
+        reposts.push(newRepost);
+        localStorage.setItem(repostsKey, JSON.stringify(reposts));
+        
+        // Update all reposts count
+        const allRepostsKey = `nexus_all_reposts_${post.id}`;
+        const allReposts = JSON.parse(localStorage.getItem(allRepostsKey) || '[]');
+        allReposts.push(newRepost);
+        localStorage.setItem(allRepostsKey, JSON.stringify(allReposts));
+        
+        console.log('Post reposted:', post.id);
+      }
+    } catch (error) {
+      console.error('Error reposting/un-reposting post:', error);
+      // Fallback to localStorage only
+      const repostsKey = `nexus_reposts_${currentUser.id}`;
+      const reposts = JSON.parse(localStorage.getItem(repostsKey) || '[]');
+      
+      if (isReposted) {
+        const updatedReposts = reposts.filter((item: any) => item.postId !== post.id);
+        localStorage.setItem(repostsKey, JSON.stringify(updatedReposts));
+        setIsReposted(false);
+        setRepostCount(prev => Math.max(0, prev - 1));
+      } else {
+        const newRepost = {
+          postId: post.id,
+          userId: currentUser.id,
+          userName: currentUser.name,
+          userAvatar: currentUser.avatar,
+          timestamp: Date.now()
+        };
+        reposts.push(newRepost);
+        localStorage.setItem(repostsKey, JSON.stringify(reposts));
+        setIsReposted(true);
+        setRepostCount(prev => prev + 1);
+      }
+    }
   };
 
   const handleSavePost = async () => {
@@ -470,6 +579,12 @@ const PostCard: React.FC<PostCardProps> = ({ post, currentUser, onVote }) => {
               >
                 {isSaved ? 'Remove from Saved' : 'Save Post'}
               </button>
+              <button
+                onClick={handleRepostPost}
+                className="w-full px-4 py-2 text-left hover:bg-gray-100 text-sm font-medium"
+              >
+                {isReposted ? 'Remove Repost' : 'Repost Post'}
+              </button>
               {post.userId === currentUser.id && (
                 <>
                   <button
@@ -667,6 +782,7 @@ const PostCard: React.FC<PostCardProps> = ({ post, currentUser, onVote }) => {
         </div>
         <div className="flex gap-4 text-sm sm:text-base text-gray-500 font-medium">
            <span>{localPost.solutions.length} solutions</span>
+           <span>{repostCount} reposts</span>
            <span>{shareSuccess ? '13' : '12'} shares</span>
         </div>
       </div>
