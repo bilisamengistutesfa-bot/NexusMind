@@ -266,10 +266,26 @@ const Messages: React.FC<MessagesProps> = ({ user }) => {
         imageUrl: msg.imageUrl
       }));
 
-      setConversations(prev => prev.map(conv => {
+      setConversations(prev => prev.map((conv: Conversation) => {
         if (conv.id === selectedChat) {
-          // Always update with Firebase messages - this is the source of truth
-          return { ...conv, messages: transformedMessages };
+          // SMART MERGE: Preserve existing messages, only add new ones
+          const existingIds = new Set(conv.messages.map((m: Message) => m.id));
+          const newMessages = transformedMessages.filter((msg: Message) => !existingIds.has(msg.id));
+          
+          // Only update if there are new messages from Firebase
+          if (newMessages.length > 0) {
+            const mergedMessages = [...conv.messages, ...newMessages];
+            mergedMessages.sort((a, b) => a.timestamp - b.timestamp);
+            return { ...conv, messages: mergedMessages };
+          }
+          
+          // If Firebase has messages but we have none (initial load), use Firebase
+          if (conv.messages.length === 0 && transformedMessages.length > 0) {
+            return { ...conv, messages: transformedMessages };
+          }
+          
+          // Keep existing state if no new messages from Firebase
+          return conv;
         }
         return conv;
       }));
@@ -390,7 +406,7 @@ const Messages: React.FC<MessagesProps> = ({ user }) => {
       setFirebaseConversationId(firebaseConvId);
 
       // Update the conversation ID in our local state to match Firebase
-      setConversations(prev => prev.map(conv => {
+      setConversations(prev => prev.map((conv: Conversation) => {
         if (conv.id === selectedChat) {
           return { ...conv, id: firebaseConvId };
         }
@@ -399,6 +415,30 @@ const Messages: React.FC<MessagesProps> = ({ user }) => {
 
       // Update selected chat to use Firebase conversation ID
       setSelectedChat(firebaseConvId);
+
+      // Create temporary message for immediate UI feedback
+      const tempMessageId = `temp-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`;
+      const tempMessage: Message = {
+        id: tempMessageId,
+        senderId: user.id,
+        text: messageText.trim(),
+        timestamp: Date.now(),
+        imageUrl: selectedImage || undefined
+      };
+
+      // Append temporary message to existing messages
+      setConversations(prev => prev.map((conv: Conversation) => {
+        if (conv.id === firebaseConvId) {
+          return { 
+            ...conv, 
+            messages: [...conv.messages, tempMessage],
+            lastMessage: messageText.trim() || 'Image',
+            time: 'Just now',
+            timestamp: Date.now()
+          };
+        }
+        return conv;
+      }));
 
       // Send message via Firebase
       await sendMessage(
@@ -413,6 +453,19 @@ const Messages: React.FC<MessagesProps> = ({ user }) => {
 
       console.log('Message sent successfully');
       
+      // Clean up temporary message after Firebase sync (3 seconds to allow Firebase to update)
+      setTimeout(() => {
+        setConversations(prev => prev.map((conv: Conversation) => {
+          if (conv.id === firebaseConvId) {
+            return { 
+              ...conv, 
+              messages: conv.messages.filter((m: Message) => m.id !== tempMessageId)
+            };
+          }
+          return conv;
+        }));
+      }, 3000);
+      
       setMessageText('');
       setSelectedImage(null);
       if (fileInputRef.current) {
@@ -420,6 +473,16 @@ const Messages: React.FC<MessagesProps> = ({ user }) => {
       }
     } catch (error) {
       console.error('Error sending message:', error);
+      // Remove temporary message on error
+      setConversations(prev => prev.map((conv: Conversation) => {
+        if (conv.id === selectedChat) {
+          return { 
+            ...conv, 
+            messages: conv.messages.filter((m: Message) => !m.id.startsWith('temp-'))
+          };
+        }
+        return conv;
+      }));
     }
   };
 
