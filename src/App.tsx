@@ -393,7 +393,6 @@ const AppContent: React.FC = () => {
       );
       setPosts(updatedPosts);
       localStorage.setItem('nexus_posts', JSON.stringify(updatedPosts));
-      logUserBehaviorEvent(user.id, { type: 'vote_post', postId, value: delta });
     } catch (error) {
       console.error('Error voting on post:', error);
     }
@@ -587,9 +586,13 @@ const AppContent: React.FC = () => {
             />
           </Routes>
         </div>
-        </main>
-        {user && !isFullScreenPage && <BottomNav isVisible={isBarsVisible} user={user} />}
-      </div>
+              </div>
+            </div>
+          </div>
+        ) : null}
+      </main>
+      {user && !isFullScreenPage && <BottomNav isVisible={isBarsVisible} user={user} />}
+    </div>
   );
 };
 
