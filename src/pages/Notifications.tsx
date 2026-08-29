@@ -246,6 +246,26 @@ const Notifications: React.FC<NotificationsProps> = ({ user }) => {
     }
   };
 
+  // Bulk mark selected notifications as read
+  const bulkMarkAsRead = async () => {
+    if (selectedIds.size === 0) return;
+    
+    try {
+      await Promise.all(
+        Array.from(selectedIds).map(id => markNotificationAsRead(user.id, id))
+      );
+      setNotifications(prev =>
+        prev.map(notif =>
+          selectedIds.has(notif.id) ? { ...notif, read: true } : notif
+        )
+      );
+      setSelectedIds(new Set());
+      setIsSelectMode(false);
+    } catch (error) {
+      console.error('Failed to bulk mark notifications as read:', error);
+    }
+  };
+
   // Dismiss notification with animation
   const dismissNotification = async (id: string) => {
     setAnimatingId(id);

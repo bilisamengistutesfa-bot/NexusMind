@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { User } from '../types';
-import { userApi } from '../lib/firebaseApi';
+import { userApi } from '../lib/backendApi';
 
 interface SettingsProps {
   user: User;

@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { User } from '../types';
-import { activityApi } from '../lib/firebaseApi';
+import { activityApi } from '../lib/backendApi';
 
 interface ActivityLogProps {
   user: User;
