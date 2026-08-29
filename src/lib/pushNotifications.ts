@@ -60,7 +60,7 @@ export const requestNotificationPermission = async (): Promise<string | null> =>
   }
 };
 
-export const showBrowserNotification = (title: string, body: string, icon?: string, actionUrl?: string) => {
+export const showBrowserNotification = async (title: string, body: string, icon?: string, actionUrl?: string) => {
   if (!('Notification' in window)) {
     console.log('This browser does not support notifications');
     return;
@@ -68,18 +68,36 @@ export const showBrowserNotification = (title: string, body: string, icon?: stri
 
   const normalizedUrl = toSafeUrl(actionUrl);
 
-  const showNotification = () => {
+  const showNotification = async () => {
     try {
+      // Try to use Service Worker for notifications with actions
+      if ('serviceWorker' in navigator) {
+        const registration = await navigator.serviceWorker.getRegistration();
+        if (registration) {
+          await registration.showNotification(title || 'NexusMind', {
+            body: body || 'You have a new update.',
+            icon: icon || DEFAULT_ICON,
+            badge: icon || DEFAULT_ICON,
+            tag: `nexusmind-${Date.now()}`,
+            requireInteraction: true,
+            actions: normalizedUrl ? [{ action: 'open', title: 'Open' }] : [],
+            vibrate: [80, 40, 80],
+            data: { actionUrl: normalizedUrl }
+          } as NotificationOptions);
+          playNotificationSound();
+          return;
+        }
+      }
+
+      // Fallback to regular Notification constructor without actions
       const notification = new Notification(title || 'NexusMind', {
         body: body || 'You have a new update.',
         icon: icon || DEFAULT_ICON,
         badge: icon || DEFAULT_ICON,
         tag: `nexusmind-${Date.now()}`,
-        renotify: true,
         requireInteraction: true,
-        actions: normalizedUrl ? [{ action: 'open', title: 'Open' }] : [],
         vibrate: [80, 40, 80],
-      });
+      } as NotificationOptions);
 
       playNotificationSound();
 
@@ -101,16 +119,15 @@ export const showBrowserNotification = (title: string, body: string, icon?: stri
   };
 
   if (Notification.permission === 'granted') {
-    showNotification();
+    await showNotification();
     return;
   }
 
   if (Notification.permission === 'default') {
-    requestNotificationPermission().then((permission) => {
-      if (permission === 'granted') {
-        showNotification();
-      }
-    });
+    const permission = await requestNotificationPermission();
+    if (permission === 'granted') {
+      await showNotification();
+    }
     return;
   }
 
