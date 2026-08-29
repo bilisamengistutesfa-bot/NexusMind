@@ -53,10 +53,10 @@ const Reflections: React.FC<ReflectionsProps> = ({ user }) => {
   };
 
   return (
-    <div className="flex justify-center min-h-screen">
-      <div className="w-full max-w-[760px] px-0 py-2 space-y-3 sm:px-4 sm:py-4 sm:space-y-4 lg:max-w-[820px] xl:max-w-[900px]">
+    <div className="flex justify-center min-h-screen pb-6">
+      <div className="w-full max-w-[760px] px-0 py-2 space-y-3 sm:px-4 sm:py-4 sm:space-y-4 lg:max-w-[860px] xl:max-w-[920px]">
         {/* Header */}
-        <div className="bg-white sm:rounded-lg shadow-sm p-4">
+        <div className="rounded-[24px] border border-slate-200/80 bg-white/90 p-4 shadow-[0_12px_28px_rgba(15,23,42,0.05)] backdrop-blur-sm sm:rounded-[26px]">
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <div>
               <h1 className="text-xl sm:text-2xl font-bold text-gray-800">Inspire Hub</h1>

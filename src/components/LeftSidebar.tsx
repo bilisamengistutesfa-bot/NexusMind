@@ -31,27 +31,35 @@ const LeftSidebar: React.FC<LeftSidebarProps> = ({ user }) => {
   };
 
   return (
-    <aside className="hidden lg:flex lg:flex-col lg:w-full lg:max-w-[240px] lg:sticky lg:top-[72px] lg:h-[calc(100vh-72px)] lg:overflow-y-auto p-2">
-      <Link to="/profile" className="flex items-center gap-4 p-3 hover:bg-gray-200 rounded-lg cursor-pointer transition-colors mb-2">
-        <img src={user.avatar} className="w-11 h-11 rounded-full object-cover" alt="User" />
-        <span className="font-semibold text-base">{user.name}</span>
-      </Link>
-
-      {items.map((item, idx) => (
-        <div 
-          key={idx} 
-          onClick={handleItemClick}
-          className="flex items-center gap-4 p-3 hover:bg-gray-200 rounded-lg cursor-pointer transition-colors"
-        >
-          <div className={`w-11 h-11 flex items-center justify-center text-2xl ${item.color}`}>
-            <i className={`fa-solid ${item.icon}`}></i>
+    <aside className="hidden lg:flex lg:flex-col lg:w-full lg:max-w-[270px] lg:sticky lg:top-[76px] lg:h-[calc(100vh-76px)] lg:overflow-y-auto lg:pr-2">
+      <div className="rounded-[26px] border border-slate-200/80 bg-white/80 p-3 shadow-[0_14px_30px_rgba(15,23,42,0.06)] backdrop-blur-sm">
+        <Link to="/profile" className="mb-3 flex items-center gap-3 rounded-2xl border border-slate-200 bg-slate-50/80 p-3 transition duration-200 hover:bg-slate-100">
+          <img src={user.avatar} className="h-12 w-12 rounded-full object-cover ring-2 ring-blue-100" alt="User" />
+          <div className="min-w-0">
+            <p className="truncate text-base font-semibold text-slate-800">{user.name}</p>
+            <p className="text-xs text-slate-500">@{user.username || 'nexusmind'}</p>
           </div>
-          <span className="text-base font-semibold">{item.label}</span>
-        </div>
-      ))}
+        </Link>
 
-      <div className="mt-4 pt-4 border-t border-gray-300 px-2 text-xs text-gray-500 space-y-2">
-        <p>Privacy · Terms · Advertising · Cookies · Connect.Solve.Grow © 2024</p>
+        <div className="space-y-1.5">
+          {items.map((item, idx) => (
+            <div
+              key={idx}
+              onClick={handleItemClick}
+              className="flex cursor-pointer items-center gap-3 rounded-2xl px-3 py-2.5 text-slate-700 transition hover:bg-slate-100 hover:shadow-sm"
+            >
+              <div className={`flex h-10 w-10 items-center justify-center rounded-xl bg-slate-100 text-xl ${item.color}`}>
+                <i className={`fa-solid ${item.icon}`}></i>
+              </div>
+              <span className="text-sm font-semibold">{item.label}</span>
+            </div>
+          ))}
+        </div>
+
+        <div className="mt-4 border-t border-slate-200 pt-4 text-[11px] leading-5 text-slate-500">
+          <p>Privacy · Terms · Advertising · Cookies</p>
+          <p>Connect.Solve.Grow © 2026</p>
+        </div>
       </div>
     </aside>
   );

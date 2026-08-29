@@ -123,10 +123,10 @@ const CategoryFeed: React.FC<CategoryFeedProps> = ({ user, onVote }) => {
   }
 
   return (
-    <div className="flex justify-center min-h-screen">
-      <div className="w-full max-w-[760px] px-0 py-2 space-y-3 sm:px-4 sm:py-4 sm:space-y-4 lg:max-w-[820px] xl:max-w-[900px]">
+    <div className="flex justify-center min-h-screen pb-6">
+      <div className="w-full max-w-[760px] px-0 py-2 space-y-3 sm:px-4 sm:py-4 sm:space-y-4 lg:max-w-[860px] xl:max-w-[920px]">
         {/* Category Header */}
-        <div className="bg-white sm:rounded-xl shadow-sm p-4">
+        <div className="rounded-[24px] border border-slate-200/80 bg-white/90 p-4 shadow-[0_12px_28px_rgba(15,23,42,0.05)] backdrop-blur-sm sm:rounded-[26px]">
           <div className="flex items-center justify-between">
             <div>
               <h2 className="text-xl font-bold text-gray-900">{category}</h2>

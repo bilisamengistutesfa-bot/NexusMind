@@ -409,18 +409,18 @@ const AppContent: React.FC = () => {
   if (isLoading) return <Loading />;
 
   return (
-    <div className="min-h-screen bg-[#F0F2F5]">
+    <div className="min-h-screen bg-transparent text-slate-900">
       {user && !isFullScreenPage && <Navbar user={user} onLogout={handleLogout} isVisible={isBarsVisible} />}
       <main className={user && !isFullScreenPage ? (isBarsVisible ? "pt-[56px] pb-[72px] md:pb-0" : "pt-0 pb-0") : ""}>
         {showDesktopShell ? (
-          <div className="mx-auto w-full max-w-[1440px] px-0 lg:px-4 xl:px-6">
-            <div className="lg:grid lg:grid-cols-[240px_minmax(0,1fr)_300px] lg:gap-6 xl:gap-8">
-              <div className="hidden lg:block">
+          <div className="mx-auto w-full max-w-[1520px] px-0 lg:px-4 xl:px-6">
+            <div className="lg:grid lg:grid-cols-[270px_minmax(0,1fr)_330px] lg:gap-5 xl:gap-7">
+              <div className="hidden lg:block lg:pt-4">
                 <LeftSidebar user={user!} />
               </div>
 
-              <div className="min-w-0">
-                <div key={location.pathname} className="page-transition">
+              <div className="min-w-0 lg:pt-4">
+                <div key={location.pathname} className="page-transition rounded-[28px] bg-transparent">
                   <Routes>
                     <Route 
                       path="/welcome" 

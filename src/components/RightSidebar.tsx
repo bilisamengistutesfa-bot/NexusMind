@@ -202,11 +202,15 @@ const RightSidebar: React.FC = () => {
   };
 
   return (
-    <aside className="hidden xl:flex xl:flex-col xl:w-full xl:max-w-[300px] xl:sticky xl:top-[72px] xl:h-[calc(100vh-72px)] xl:overflow-y-auto p-4">
-      {/* Sponsored */}
-      <section className="mb-6">
-        <h3 className="text-gray-500 font-bold text-lg mb-3">Sponsored</h3>
-        <div className="space-y-4">
+    <aside className="hidden xl:flex xl:flex-col xl:w-full xl:max-w-[330px] xl:sticky xl:top-[76px] xl:h-[calc(100vh-76px)] xl:overflow-y-auto xl:pl-2">
+      <div className="space-y-5 pb-6">
+        {/* Sponsored */}
+        <section className="rounded-[24px] border border-slate-200/80 bg-white/80 p-4 shadow-[0_14px_30px_rgba(15,23,42,0.06)] backdrop-blur-sm">
+          <div className="mb-3 flex items-center justify-between">
+            <h3 className="text-base font-bold text-slate-800">Sponsored</h3>
+            <span className="rounded-full bg-blue-50 px-2 py-1 text-[10px] font-semibold uppercase tracking-[0.12em] text-blue-600">Ads</span>
+          </div>
+          <div className="space-y-4">
           {sponsoredItems.map((item) => (
             <div 
               key={item.id} 

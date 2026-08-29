@@ -79,11 +79,11 @@ const Feed: React.FC<FeedProps> = ({ user, posts, onAddPost, onVote, onDelete })
   const filteredPosts = filterPostsByPrivacy(posts);
 
   return (
-    <div className="flex justify-center min-h-screen">
-      <div className="w-full max-w-[760px] px-0 py-2 space-y-3 sm:px-4 sm:py-4 sm:space-y-4 lg:max-w-[820px] xl:max-w-[900px]">
+    <div className="flex justify-center min-h-screen pb-6">
+      <div className="w-full max-w-[760px] px-0 py-2 space-y-3 sm:px-4 sm:py-4 sm:space-y-4 lg:max-w-[860px] xl:max-w-[920px]">
 
         {/* Composer Trigger */}
-        <div className="bg-white sm:rounded-xl shadow-sm p-3 sm:p-4">
+        <div className="rounded-[24px] border border-slate-200/80 bg-white/90 p-3 shadow-[0_12px_28px_rgba(15,23,42,0.05)] backdrop-blur-sm sm:rounded-[26px] sm:p-4">
           <div className="flex items-center gap-3">
             <img src={user.avatar} className="w-10 h-10 sm:w-12 sm:h-12 rounded-full" alt="User" />
             <button
