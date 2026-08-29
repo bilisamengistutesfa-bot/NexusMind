@@ -422,174 +422,83 @@ const AppContent: React.FC = () => {
               <div className="min-w-0 lg:pt-4">
                 <div key={location.pathname} className="page-transition rounded-[28px] bg-transparent">
                   <Routes>
-                    <Route 
-                      path="/welcome" 
-                      element={
-                        user ? (
-                          <Navigate to="/" />
-                        ) : localStorage.getItem('nexus_demo_seen') === 'true' ? (
-                          <Navigate to="/login" />
-                        ) : (
-                          <Welcome />
-                        )
-                      } 
-                    />
-                    <Route 
-                      path="/demo-feed" 
-                      element={
-                        localStorage.getItem('nexus_demo_seen') === 'true' ? (
-                          <Navigate to="/login" />
-                        ) : (
-                          <DemoFeed />
-                        )
-                      } 
-                    />
-                    <Route 
-                      path="/login" 
-                      element={user ? <Navigate to="/" /> : <Login onLogin={handleLogin} />} 
-                    />
-                    <Route 
-                      path="/signup" 
-                      element={user ? <Navigate to="/" /> : <Signup />} 
-                    />
-                    <Route 
-                      path="/onboarding" 
-                      element={
-                        !user ? (
-                          <Navigate to="/login" />
-                        ) : onboardingComplete ? (
-                          <Navigate to="/" />
-                        ) : (
-                          <Onboarding onComplete={handleOnboardingComplete} />
-                        )
-                      }
-                    />
-                    <Route 
-                      path="/" 
-                      element={
-                        user ? (
-                          onboardingComplete ? (
-                            <Feed user={user} posts={sortedPosts} onAddPost={handleAddPost} onVote={handleVote} onDelete={handleDeletePost} />
-                          ) : (
-                            <Navigate to="/onboarding" />
-                          )
-                        ) : (
-                          <Navigate to="/welcome" />
-                        )
-                      } 
-                    />
-                    <Route 
-                      path="/category/:category" 
-                      element={user ? <CategoryFeed user={user} onVote={handleVote} /> : <Navigate to="/login" />} 
-                    />
-                    <Route 
-                      path="/profile" 
-                      element={user ? <Profile user={user} posts={posts} /> : <Navigate to="/login" />} 
-                    />
-                    <Route 
-                      path="/profile/:userId" 
-                      element={user ? <Profile user={user} posts={posts} /> : <Navigate to="/login" />} 
-                    />
-                    <Route 
-                      path="/edit-profile" 
-                      element={user ? <EditProfile user={user} /> : <Navigate to="/login" />} 
-                    />
-                    <Route 
-                      path="/messages" 
-                      element={user ? <Messages user={user} /> : <Navigate to="/login" />} 
-                    />
-                    <Route 
-                      path="/notifications" 
-                      element={user ? <Notifications user={user} /> : <Navigate to="/login" />} 
-                    />
-                    <Route 
-                      path="/solutions/:postId" 
-                      element={user ? <Solutions user={user} posts={posts} /> : <Navigate to="/login" />} 
-                    />
-                    <Route 
-                      path="/videos" 
-                      element={user ? <ComingSoonPage user={user} /> : <Navigate to="/login" />} 
-                    />
-                    <Route 
-                      path="/livestreams" 
-                      element={user ? <ComingSoonPage user={user} /> : <Navigate to="/login" />} 
-                    />
-                    <Route 
-                      path="/marketplace" 
-                      element={user ? <ComingSoonPage user={user} /> : <Navigate to="/login" />} 
-                    />
-                    <Route 
-                      path="/groups" 
-                      element={user ? <ComingSoonPage user={user} /> : <Navigate to="/login" />} 
-                    />
-                    <Route 
-                      path="/collaborate" 
-                      element={user ? <ComingSoonPage user={user} /> : <Navigate to="/login" />} 
-                    />
-                    <Route 
-                      path="/settings" 
-              element={user ? <ComingSoonPage user={user} /> : <Navigate to="/login" />} 
-            />
-            <Route 
-              path="/saved-posts" 
-              element={user ? <ComingSoonPage user={user} /> : <Navigate to="/login" />} 
-            />
-            <Route 
-              path="/activity-log" 
-              element={user ? <ComingSoonPage user={user} /> : <Navigate to="/login" />} 
-            />
-            <Route 
-              path="/help" 
-              element={user ? <ComingSoonPage user={user} /> : <Navigate to="/login" />} 
-            />
-            <Route 
-              path="/feedback" 
-              element={user ? <Feedback user={user} /> : <Navigate to="/login" />} 
-            />
-            <Route 
-              path="/admin/feedback" 
-              element={user ? <AdminFeedback user={user} /> : <Navigate to="/login" />} 
-            />
-            <Route 
-              path="/search" 
-              element={user ? <Search user={user} /> : <Navigate to="/login" />} 
-            />
-            <Route 
-              path="/create-post" 
-              element={user ? <CreatePost user={user} onSubmit={handleAddPost} /> : <Navigate to="/login" />} 
-            />
-            <Route 
-              path="/post-details/:postId" 
-              element={user ? <PostDetails user={user} posts={posts} /> : <Navigate to="/login" />} 
-            />
-            <Route 
-              path="/inspire-hub" 
-              element={user ? <Reflections user={user} /> : <Navigate to="/login" />} 
-            />
-            <Route 
-              path="/admin/dashboard" 
-              element={
-                user && (user.email === 'admin@nexusmind.com' || user.email?.includes('admin')) ? (
-                  <AdminDashboard />
-                ) : (
-                  <Navigate to="/" />
-                )
-              } 
-            />
-            <Route 
-              path="/privacy-policy" 
-              element={<PrivacyPolicy />} 
-            />
-            <Route 
-              path="/terms-of-service" 
-              element={<TermsOfService />} 
-            />
-          </Routes>
-        </div>
+                    <Route path="/welcome" element={user ? <Navigate to="/" /> : localStorage.getItem('nexus_demo_seen') === 'true' ? <Navigate to="/login" /> : <Welcome />} />
+                    <Route path="/demo-feed" element={localStorage.getItem('nexus_demo_seen') === 'true' ? <Navigate to="/login" /> : <DemoFeed />} />
+                    <Route path="/login" element={user ? <Navigate to="/" /> : <Login onLogin={handleLogin} />} />
+                    <Route path="/signup" element={user ? <Navigate to="/" /> : <Signup />} />
+                    <Route path="/onboarding" element={!user ? <Navigate to="/login" /> : onboardingComplete ? <Navigate to="/" /> : <Onboarding onComplete={handleOnboardingComplete} />} />
+                    <Route path="/" element={user ? (onboardingComplete ? <Feed user={user} posts={sortedPosts} onAddPost={handleAddPost} onVote={handleVote} onDelete={handleDeletePost} /> : <Navigate to="/onboarding" />) : <Navigate to="/welcome" />} />
+                    <Route path="/category/:category" element={user ? <CategoryFeed user={user} onVote={handleVote} /> : <Navigate to="/login" />} />
+                    <Route path="/profile" element={user ? <Profile user={user} posts={posts} /> : <Navigate to="/login" />} />
+                    <Route path="/profile/:userId" element={user ? <Profile user={user} posts={posts} /> : <Navigate to="/login" />} />
+                    <Route path="/edit-profile" element={user ? <EditProfile user={user} /> : <Navigate to="/login" />} />
+                    <Route path="/messages" element={user ? <Messages user={user} /> : <Navigate to="/login" />} />
+                    <Route path="/notifications" element={user ? <Notifications user={user} /> : <Navigate to="/login" />} />
+                    <Route path="/solutions/:postId" element={user ? <Solutions user={user} posts={posts} /> : <Navigate to="/login" />} />
+                    <Route path="/videos" element={user ? <ComingSoonPage user={user} /> : <Navigate to="/login" />} />
+                    <Route path="/livestreams" element={user ? <ComingSoonPage user={user} /> : <Navigate to="/login" />} />
+                    <Route path="/marketplace" element={user ? <ComingSoonPage user={user} /> : <Navigate to="/login" />} />
+                    <Route path="/groups" element={user ? <ComingSoonPage user={user} /> : <Navigate to="/login" />} />
+                    <Route path="/collaborate" element={user ? <ComingSoonPage user={user} /> : <Navigate to="/login" />} />
+                    <Route path="/settings" element={user ? <ComingSoonPage user={user} /> : <Navigate to="/login" />} />
+                    <Route path="/saved-posts" element={user ? <ComingSoonPage user={user} /> : <Navigate to="/login" />} />
+                    <Route path="/activity-log" element={user ? <ComingSoonPage user={user} /> : <Navigate to="/login" />} />
+                    <Route path="/help" element={user ? <ComingSoonPage user={user} /> : <Navigate to="/login" />} />
+                    <Route path="/feedback" element={user ? <Feedback user={user} /> : <Navigate to="/login" />} />
+                    <Route path="/admin/feedback" element={user ? <AdminFeedback user={user} /> : <Navigate to="/login" />} />
+                    <Route path="/search" element={user ? <Search user={user} /> : <Navigate to="/login" />} />
+                    <Route path="/create-post" element={user ? <CreatePost user={user} onSubmit={handleAddPost} /> : <Navigate to="/login" />} />
+                    <Route path="/post-details/:postId" element={user ? <PostDetails user={user} posts={posts} /> : <Navigate to="/login" />} />
+                    <Route path="/inspire-hub" element={user ? <Reflections user={user} /> : <Navigate to="/login" />} />
+                    <Route path="/admin/dashboard" element={user && (user.email === 'admin@nexusmind.com' || user.email?.includes('admin')) ? <AdminDashboard /> : <Navigate to="/" />} />
+                    <Route path="/privacy-policy" element={<PrivacyPolicy />} />
+                    <Route path="/terms-of-service" element={<TermsOfService />} />
+                  </Routes>
+                </div>
+              </div>
+
+              <div className="hidden xl:block xl:pt-4">
+                <RightSidebar />
               </div>
             </div>
           </div>
-        ) : null}
+        ) : (
+          <div key={location.pathname} className="page-transition">
+            <Routes>
+              <Route path="/welcome" element={user ? <Navigate to="/" /> : localStorage.getItem('nexus_demo_seen') === 'true' ? <Navigate to="/login" /> : <Welcome />} />
+              <Route path="/demo-feed" element={localStorage.getItem('nexus_demo_seen') === 'true' ? <Navigate to="/login" /> : <DemoFeed />} />
+              <Route path="/login" element={user ? <Navigate to="/" /> : <Login onLogin={handleLogin} />} />
+              <Route path="/signup" element={user ? <Navigate to="/" /> : <Signup />} />
+              <Route path="/onboarding" element={!user ? <Navigate to="/login" /> : onboardingComplete ? <Navigate to="/" /> : <Onboarding onComplete={handleOnboardingComplete} />} />
+              <Route path="/" element={user ? (onboardingComplete ? <Feed user={user} posts={sortedPosts} onAddPost={handleAddPost} onVote={handleVote} onDelete={handleDeletePost} /> : <Navigate to="/onboarding" />) : <Navigate to="/welcome" />} />
+              <Route path="/category/:category" element={user ? <CategoryFeed user={user} onVote={handleVote} /> : <Navigate to="/login" />} />
+              <Route path="/profile" element={user ? <Profile user={user} posts={posts} /> : <Navigate to="/login" />} />
+              <Route path="/profile/:userId" element={user ? <Profile user={user} posts={posts} /> : <Navigate to="/login" />} />
+              <Route path="/edit-profile" element={user ? <EditProfile user={user} /> : <Navigate to="/login" />} />
+              <Route path="/messages" element={user ? <Messages user={user} /> : <Navigate to="/login" />} />
+              <Route path="/notifications" element={user ? <Notifications user={user} /> : <Navigate to="/login" />} />
+              <Route path="/solutions/:postId" element={user ? <Solutions user={user} posts={posts} /> : <Navigate to="/login" />} />
+              <Route path="/videos" element={user ? <ComingSoonPage user={user} /> : <Navigate to="/login" />} />
+              <Route path="/livestreams" element={user ? <ComingSoonPage user={user} /> : <Navigate to="/login" />} />
+              <Route path="/marketplace" element={user ? <ComingSoonPage user={user} /> : <Navigate to="/login" />} />
+              <Route path="/groups" element={user ? <ComingSoonPage user={user} /> : <Navigate to="/login" />} />
+              <Route path="/collaborate" element={user ? <ComingSoonPage user={user} /> : <Navigate to="/login" />} />
+              <Route path="/settings" element={user ? <ComingSoonPage user={user} /> : <Navigate to="/login" />} />
+              <Route path="/saved-posts" element={user ? <ComingSoonPage user={user} /> : <Navigate to="/login" />} />
+              <Route path="/activity-log" element={user ? <ComingSoonPage user={user} /> : <Navigate to="/login" />} />
+              <Route path="/help" element={user ? <ComingSoonPage user={user} /> : <Navigate to="/login" />} />
+              <Route path="/feedback" element={user ? <Feedback user={user} /> : <Navigate to="/login" />} />
+              <Route path="/admin/feedback" element={user ? <AdminFeedback user={user} /> : <Navigate to="/login" />} />
+              <Route path="/search" element={user ? <Search user={user} /> : <Navigate to="/login" />} />
+              <Route path="/create-post" element={user ? <CreatePost user={user} onSubmit={handleAddPost} /> : <Navigate to="/login" />} />
+              <Route path="/post-details/:postId" element={user ? <PostDetails user={user} posts={posts} /> : <Navigate to="/login" />} />
+              <Route path="/inspire-hub" element={user ? <Reflections user={user} /> : <Navigate to="/login" />} />
+              <Route path="/admin/dashboard" element={user && (user.email === 'admin@nexusmind.com' || user.email?.includes('admin')) ? <AdminDashboard /> : <Navigate to="/" />} />
+              <Route path="/privacy-policy" element={<PrivacyPolicy />} />
+              <Route path="/terms-of-service" element={<TermsOfService />} />
+            </Routes>
+          </div>
+        )}
       </main>
       {user && !isFullScreenPage && <BottomNav isVisible={isBarsVisible} user={user} />}
     </div>
