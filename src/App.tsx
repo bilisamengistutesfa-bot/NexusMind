@@ -82,13 +82,27 @@ const AppContent: React.FC = () => {
   const [posts, setPosts] = useState<Post[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [isBarsVisible, setIsBarsVisible] = useState(true);
+  const getOnboardingStatusForUser = (userId?: string | null) => {
+    if (!userId) return false;
+
+    const userSpecificKey = `nexus_onboarding_complete_${userId}`;
+    if (localStorage.getItem(userSpecificKey) === 'true') {
+      return true;
+    }
+
+    const localStoredUser = JSON.parse(localStorage.getItem('nexus_current_user') || 'null');
+    const legacyStoredUser = JSON.parse(localStorage.getItem('nexus_user') || 'null');
+    const activeUserId = localStoredUser?.id || legacyStoredUser?.id;
+    const hasLegacyGlobalFlag = localStorage.getItem('nexus_onboarding_complete') === 'true';
+
+    return hasLegacyGlobalFlag && activeUserId === userId;
+  };
   const [onboardingComplete, setOnboardingComplete] = useState<boolean>(() => {
     try {
       const currentUser = JSON.parse(localStorage.getItem('nexus_current_user') || 'null');
-      const userId = currentUser?.id;
-      if (!userId) return false;
-      return localStorage.getItem(`nexus_onboarding_complete_${userId}`) === 'true' ||
-        (localStorage.getItem('nexus_onboarding_complete') === 'true' && currentUser?.id === userId);
+      const legacyUser = JSON.parse(localStorage.getItem('nexus_user') || 'null');
+      const userId = currentUser?.id || legacyUser?.id;
+      return getOnboardingStatusForUser(userId);
     } catch {
       return false;
     }
@@ -246,9 +260,7 @@ const AppContent: React.FC = () => {
             });
             
             // Check user-specific onboarding status and persist a legacy-safe fallback for refreshes
-            const currentUser = JSON.parse(localStorage.getItem('nexus_current_user') || 'null');
-            const userOnboardingComplete = localStorage.getItem(`nexus_onboarding_complete_${firebaseUser.uid}`) === 'true' ||
-              (localStorage.getItem('nexus_onboarding_complete') === 'true' && currentUser?.id === firebaseUser.uid);
+            const userOnboardingComplete = getOnboardingStatusForUser(firebaseUser.uid);
             if (userOnboardingComplete) {
               localStorage.setItem(`nexus_onboarding_complete_${firebaseUser.uid}`, 'true');
             }
@@ -350,8 +362,7 @@ const AppContent: React.FC = () => {
   }, [user]);
 
   const handleLogin = (newUser: User) => {
-    const hasUserCompletedOnboarding = localStorage.getItem(`nexus_onboarding_complete_${newUser.id}`) === 'true' ||
-      (localStorage.getItem('nexus_onboarding_complete') === 'true' && JSON.parse(localStorage.getItem('nexus_current_user') || 'null')?.id === newUser.id);
+    const hasUserCompletedOnboarding = getOnboardingStatusForUser(newUser.id);
     setUser(newUser);
     setOnboardingComplete(hasUserCompletedOnboarding);
   };
