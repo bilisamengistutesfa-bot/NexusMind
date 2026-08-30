@@ -82,7 +82,17 @@ const AppContent: React.FC = () => {
   const [posts, setPosts] = useState<Post[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [isBarsVisible, setIsBarsVisible] = useState(true);
-  const [onboardingComplete, setOnboardingComplete] = useState<boolean>(() => localStorage.getItem('nexus_onboarding_complete') === 'true');
+  const [onboardingComplete, setOnboardingComplete] = useState<boolean>(() => {
+    try {
+      const currentUser = JSON.parse(localStorage.getItem('nexus_current_user') || 'null');
+      const userId = currentUser?.id;
+      if (!userId) return false;
+      return localStorage.getItem(`nexus_onboarding_complete_${userId}`) === 'true' ||
+        (localStorage.getItem('nexus_onboarding_complete') === 'true' && currentUser?.id === userId);
+    } catch {
+      return false;
+    }
+  });
   const lastScrollYRef = useRef(0);
 
   // Hide navbar and bottom nav on full-screen pages
@@ -235,8 +245,13 @@ const AppContent: React.FC = () => {
               console.log('Notifications received:', notifications.length);
             });
             
-            // Check user-specific onboarding status
-            const userOnboardingComplete = localStorage.getItem(`nexus_onboarding_complete_${firebaseUser.uid}`) === 'true';
+            // Check user-specific onboarding status and persist a legacy-safe fallback for refreshes
+            const currentUser = JSON.parse(localStorage.getItem('nexus_current_user') || 'null');
+            const userOnboardingComplete = localStorage.getItem(`nexus_onboarding_complete_${firebaseUser.uid}`) === 'true' ||
+              (localStorage.getItem('nexus_onboarding_complete') === 'true' && currentUser?.id === firebaseUser.uid);
+            if (userOnboardingComplete) {
+              localStorage.setItem(`nexus_onboarding_complete_${firebaseUser.uid}`, 'true');
+            }
             setOnboardingComplete(userOnboardingComplete);
           } else {
             setUser(null);
@@ -335,16 +350,25 @@ const AppContent: React.FC = () => {
   }, [user]);
 
   const handleLogin = (newUser: User) => {
+    const hasUserCompletedOnboarding = localStorage.getItem(`nexus_onboarding_complete_${newUser.id}`) === 'true' ||
+      (localStorage.getItem('nexus_onboarding_complete') === 'true' && JSON.parse(localStorage.getItem('nexus_current_user') || 'null')?.id === newUser.id);
     setUser(newUser);
+    setOnboardingComplete(hasUserCompletedOnboarding);
   };
 
   const handleOnboardingComplete = () => {
+    if (user?.id) {
+      localStorage.setItem(`nexus_onboarding_complete_${user.id}`, 'true');
+    }
     localStorage.setItem('nexus_onboarding_complete', 'true');
     setOnboardingComplete(true);
   };
 
   const handleLogout = async () => {
     setUser(null);
+    setOnboardingComplete(false);
+    localStorage.removeItem('nexus_current_user');
+    localStorage.removeItem('nexus_user');
   };
 
   const handleAddPost = async (newPost: Post) => {
