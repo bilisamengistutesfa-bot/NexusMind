@@ -2,6 +2,19 @@
 import { apiClient, checkBackendHealth } from './apiClient';
 import type { User, Post, Solution, Notification, Message, Conversation, FeedbackEntry } from '../types';
 import { createNotification as createFirebaseRealtimeNotification, NotificationType } from './notifications';
+import {
+  addLocalCommentForPost,
+  getAllCommunityUsers,
+  getCommunityFeedsSnapshot,
+  getCommunityUserById,
+  getLocalCommentsForPost,
+  markPostDeletedLocally,
+  recordAddedSolutionLocally,
+  recordPostEditLocally,
+  recordVoteDeltaLocally,
+  saveCustomPostLocally,
+  searchCommunity
+} from './communityFeedEngine';
 
 // Helper to handle backend unavailable gracefully
 const withFallback = async <T>(
@@ -25,11 +38,11 @@ const withFallback = async <T>(
 export const userApi = {
   getUser: async (userId: string) => 
     withFallback(() => apiClient.get<User>(`/users/${userId}`), 
-      { id: userId, username: 'User', name: 'User', email: '', avatar: '', reputation: 0 }),
+      () => getCommunityUserById(userId) || { id: userId, username: 'User', name: 'User', email: '', avatar: '', reputation: 0 }),
   
   getProfile: async (userId: string) => 
     withFallback(() => apiClient.get<any>(`/users/${userId}/profile`), 
-      { id: userId, username: 'User', interests: [], onboardingComplete: false }),
+      () => getCommunityUserById(userId) || { id: userId, username: 'User', interests: [], onboardingComplete: false }),
   
   createProfile: async (data: any) => 
     withFallback(() => apiClient.post('/users/profile', data), { success: true }),
@@ -40,10 +53,15 @@ export const userApi = {
   updateInterests: async (userId: string, interests: string[]) => 
     withFallback(() => apiClient.put(`/users/${userId}/interests`, { interests }), { success: true }),
   
-  getAllUsers: async () => withFallback(() => apiClient.get<User[]>('/users'), []),
+  getAllUsers: async () => withFallback(() => apiClient.get<User[]>('/users'), () => getAllCommunityUsers()),
   
   getUsersByInterests: async (interests: string[]) => 
-    withFallback(() => apiClient.post<User[]>('/users/by-interests', { interests }), []),
+    withFallback(() => apiClient.post<User[]>('/users/by-interests', { interests }), () => {
+      const target = new Set(interests.map((i) => i.toLowerCase()));
+      return getAllCommunityUsers().filter((u) =>
+        (u.interests || []).some((i) => target.has(i.toLowerCase()))
+      );
+    }),
   
   followUser: async (userId: string, targetUserId: string) => 
     withFallback(() => apiClient.post(`/users/${userId}/follow`, { targetUserId }), { success: true }),
@@ -65,31 +83,73 @@ export const userApi = {
 };
 
 export const postsApi = {
-  getPosts: async () => withFallback(() => apiClient.get<Post[]>('/posts'), []),
+  getPosts: async () => withFallback(() => apiClient.get<Post[]>('/posts'), () => getCommunityFeedsSnapshot()),
   
-  getAllPosts: async () => withFallback(() => apiClient.get<Post[]>('/posts/all'), []),
+  getAllPosts: async () => withFallback(() => apiClient.get<Post[]>('/posts/all'), () => getCommunityFeedsSnapshot()),
   
   getCategoryPosts: async (category: string) => 
-    withFallback(() => apiClient.get<Post[]>(`/posts/category/${encodeURIComponent(category)}`), []),
+    withFallback(() => apiClient.get<Post[]>(`/posts/category/${encodeURIComponent(category)}`), () => {
+      const normalized = category.trim().toLowerCase();
+      return getCommunityFeedsSnapshot().filter(
+        (p) => p.category.toLowerCase() === normalized
+      );
+    }),
   
   getPost: async (postId: string) => 
-    withFallback(() => apiClient.get<Post>(`/posts/${postId}`), null),
+    withFallback(() => apiClient.get<Post>(`/posts/${postId}`), () =>
+      getCommunityFeedsSnapshot().find((p) => p.id === postId) || null
+    ),
   
   createPost: async (data: any) => 
-    withFallback(() => apiClient.post<Post>('/posts', data), 
-      { id: `post-${Date.now()}`, ...data, timestamp: Date.now(), votes: 0, isSolved: false, solutions: [] }),
+    withFallback(() => apiClient.post<Post>('/posts', data), () => {
+      const created: Post = {
+        id: `post-${Date.now()}`,
+        ...data,
+        timestamp: data.timestamp || Date.now(),
+        votes: data.votes ?? 0,
+        isSolved: data.isSolved ?? false,
+        solutions: data.solutions || []
+      };
+      saveCustomPostLocally(created);
+      return created;
+    }),
   
   updatePost: async (postId: string, data: any) => 
-    withFallback(() => apiClient.put(`/posts/${postId}`, data), { success: true }),
+    withFallback(() => apiClient.put(`/posts/${postId}`, data), () => {
+      recordPostEditLocally(postId, data);
+      return { success: true };
+    }),
   
   deletePost: async (postId: string) => 
-    withFallback(() => apiClient.delete(`/posts/${postId}`), { success: true }),
+    withFallback(() => apiClient.delete(`/posts/${postId}`), () => {
+      markPostDeletedLocally(postId);
+      return { success: true };
+    }),
   
   votePost: async (postId: string, userId: string, voteType: string) => 
-    withFallback(() => apiClient.post(`/posts/${postId}/vote`, { userId, voteType }), { success: true }),
+    withFallback(() => apiClient.post(`/posts/${postId}/vote`, { userId, voteType }), () => {
+      recordVoteDeltaLocally(postId, voteType === 'up' ? 1 : -1);
+      return { success: true };
+    }),
   
   addSolution: async (postId: string, solution: any) => 
-    withFallback(() => apiClient.post(`/posts/${postId}/solutions`, solution), { success: true }),
+    withFallback(() => apiClient.post(`/posts/${postId}/solutions`, solution), () => {
+      recordAddedSolutionLocally(postId, {
+        id: solution.id || `solution-${Date.now()}`,
+        userId: solution.userId,
+        userName: solution.userName,
+        userAvatar: solution.userAvatar,
+        title: solution.title,
+        text: solution.text,
+        imageUrl: solution.imageUrl,
+        emoji: solution.emoji,
+        timestamp: Date.now(),
+        upvotes: 0,
+        helpful: 0,
+        replies: []
+      });
+      return { success: true };
+    }),
   
   voteSolution: async (postId: string, solutionId: string, userId: string, voteType: string) => 
     withFallback(() => apiClient.post(`/posts/${postId}/solutions/${solutionId}/vote`, { userId, voteType }), { success: true }),
@@ -98,10 +158,18 @@ export const postsApi = {
     withFallback(() => apiClient.post(`/posts/${postId}/solutions/${solutionId}/helpful`, { userId }), { success: true }),
   
   addComment: async (postId: string, comment: any) => 
-    withFallback(() => apiClient.post(`/posts/${postId}/comments`, comment), { success: true }),
+    withFallback(() => apiClient.post(`/posts/${postId}/comments`, comment), () => {
+      const saved = {
+        id: `comment-${Date.now()}`,
+        ...comment,
+        timestamp: Date.now()
+      };
+      addLocalCommentForPost(postId, saved);
+      return saved;
+    }),
   
   getComments: async (postId: string) => 
-    withFallback(() => apiClient.get<any[]>(`/posts/${postId}/comments`), []),
+    withFallback(() => apiClient.get<any[]>(`/posts/${postId}/comments`), () => getLocalCommentsForPost(postId)),
   
   deleteComment: async (postId: string, commentId: string) => 
     withFallback(() => apiClient.delete(`/posts/${postId}/comments/${commentId}`), { success: true }),
@@ -112,10 +180,18 @@ export const postsApi = {
 
 export const commentsApi = {
   addComment: async (postId: string, comment: any) => 
-    withFallback(() => apiClient.post(`/posts/${postId}/comments`, comment), { success: true }),
+    withFallback(() => apiClient.post(`/posts/${postId}/comments`, comment), () => {
+      const saved = {
+        id: `comment-${Date.now()}`,
+        ...comment,
+        timestamp: Date.now()
+      };
+      addLocalCommentForPost(postId, saved);
+      return saved;
+    }),
   
   getComments: async (postId: string) => 
-    withFallback(() => apiClient.get<any[]>(`/posts/${postId}/comments`), []),
+    withFallback(() => apiClient.get<any[]>(`/posts/${postId}/comments`), () => getLocalCommentsForPost(postId)),
   
   deleteComment: async (postId: string, commentId: string) => 
     withFallback(() => apiClient.delete(`/posts/${postId}/comments/${commentId}`), { success: true }),
@@ -123,7 +199,24 @@ export const commentsApi = {
 
 export const solutionsApi = {
   addSolution: async (postId: string, solution: any) => 
-    withFallback(() => apiClient.post(`/posts/${postId}/solutions`, solution), { success: true }),
+    withFallback(() => apiClient.post(`/posts/${postId}/solutions`, solution), () => {
+      const saved: Solution = {
+        id: solution.id || `solution-${Date.now()}`,
+        userId: solution.userId,
+        userName: solution.userName,
+        userAvatar: solution.userAvatar,
+        title: solution.title,
+        text: solution.text,
+        imageUrl: solution.imageUrl,
+        emoji: solution.emoji,
+        timestamp: Date.now(),
+        upvotes: 0,
+        helpful: 0,
+        replies: []
+      };
+      recordAddedSolutionLocally(postId, saved);
+      return { success: true, solution: saved };
+    }),
   
   voteSolution: async (postId: string, solutionId: string, userId: string, voteType: string) => 
     withFallback(() => apiClient.post(`/posts/${postId}/solutions/${solutionId}/vote`, { userId, voteType }), { success: true }),
@@ -384,13 +477,19 @@ export const searchApi = {
       if (options?.category) params.append('category', options.category);
       if (options?.sortBy) params.append('sortBy', options.sortBy);
       return apiClient.get<any>(`/search?${params.toString()}`);
-    }, { users: [], posts: [], groups: [] }),
+    }, () => {
+      const { users, posts } = searchCommunity(query);
+      const filteredPosts = options?.category
+        ? posts.filter((p) => p.category.toLowerCase() === options.category!.toLowerCase())
+        : posts;
+      return { users, posts: filteredPosts, groups: [] };
+    }),
   
   searchUsers: async (query: string) => 
-    withFallback(() => apiClient.get<User[]>(`/users/search?q=${encodeURIComponent(query)}`), []),
+    withFallback(() => apiClient.get<User[]>(`/users/search?q=${encodeURIComponent(query)}`), () => searchCommunity(query).users),
   
   advancedSearch: async (query: string, filters: any) => 
-    withFallback(() => apiClient.post<any>('/search/advanced', { query, filters }), { users: [], posts: [] }),
+    withFallback(() => apiClient.post<any>('/search/advanced', { query, filters }), () => searchCommunity(query)),
   
   getTrendingSearches: async () => 
     withFallback(() => apiClient.get<any>('/search/trending'), []),
@@ -416,34 +515,35 @@ export const searchApi = {
       console.warn('Backend search failed, using local search:', error);
     }
 
-    // Fallback to localStorage search
+    // Fallback to localStorage + community directory search
     try {
-      if (typeof window === 'undefined' || typeof localStorage === 'undefined') {
-        return { users: [], posts: [] };
-      }
-
       const normalized = query.trim().toLowerCase();
       if (!normalized) {
         return { users: [], posts: [] };
       }
 
-      const storedUsers = JSON.parse(localStorage.getItem('nexus_users') || '[]');
-      const storedPosts = JSON.parse(localStorage.getItem('nexus_posts') || '[]');
+      const community = searchCommunity(query);
+      if (typeof window === 'undefined' || typeof localStorage === 'undefined') {
+        return community;
+      }
 
-      const users = (storedUsers as any[]).filter((u) => {
+      const storedUsers = JSON.parse(localStorage.getItem('nexus_users') || '[]');
+      const localUsers = (storedUsers as any[]).filter((u) => {
         const name = (u.name || '').toLowerCase();
         const username = (u.username || '').toLowerCase();
         return name.includes(normalized) || username.includes(normalized);
       });
 
-      const posts = (storedPosts as any[]).filter((p) => {
-        const title = (p.title || '').toLowerCase();
-        const content = (p.content || '').toLowerCase();
-        const category = (p.category || '').toLowerCase();
-        return title.includes(normalized) || content.includes(normalized) || category.includes(normalized);
-      });
+      const mergedUsers = [...localUsers];
+      const seenUserIds = new Set(localUsers.map((u: any) => u.id));
+      for (const u of community.users) {
+        if (!seenUserIds.has(u.id)) {
+          mergedUsers.push(u);
+          seenUserIds.add(u.id);
+        }
+      }
 
-      return { users, posts };
+      return { users: mergedUsers, posts: community.posts };
     } catch (error) {
       console.warn('Local search failed:', error);
       return { users: [], posts: [] };

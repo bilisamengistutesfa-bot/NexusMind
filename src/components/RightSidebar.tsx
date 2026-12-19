@@ -2,17 +2,20 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Contact, SponsoredContent, Post, Solution } from '../types';
-import { postsApi } from '../lib/firebaseApi';
+import { postsApi } from '../lib/backendApi';
+import { COMMUNITY_PERSONAS } from '../data/communityProfiles';
+
+const INITIAL_CONTACTS: Contact[] = COMMUNITY_PERSONAS.slice(0, 8).map((persona, idx) => ({
+  id: persona.id,
+  name: persona.name,
+  username: persona.username,
+  avatar: persona.avatar,
+  status: idx % 4 === 2 ? 'away' : idx % 5 === 4 ? 'offline' : 'online'
+}));
 
 const RightSidebar: React.FC = () => {
   const navigate = useNavigate();
-  const [contacts, setContacts] = useState<Contact[]>([
-    { id: '1', name: 'Sarah Chen', status: 'online', avatar: 'https://picsum.photos/seed/sarah/50/50', username: 'sarahchen' },
-    { id: '2', name: 'John Doe', status: 'offline', avatar: 'https://picsum.photos/seed/john/50/50', username: 'johndoe' },
-    { id: '3', name: 'Alex River', status: 'online', avatar: 'https://picsum.photos/seed/alex/50/50', username: 'alexriver' },
-    { id: '4', name: 'Maria Lopez', status: 'online', avatar: 'https://picsum.photos/seed/maria/50/50', username: 'marialopez' },
-    { id: '5', name: 'Tom Hardy', status: 'offline', avatar: 'https://picsum.photos/seed/tom/50/50', username: 'tomhardy' }
-  ]);
+  const [contacts] = useState<Contact[]>(INITIAL_CONTACTS);
   const [trendingSolutions, setTrendingSolutions] = useState<{ post: Post; solution: Solution }[]>([]);
   const [searchQuery, setSearchQuery] = useState('');
   const [showSearch, setShowSearch] = useState(false);
@@ -61,7 +64,7 @@ const RightSidebar: React.FC = () => {
   useEffect(() => {
     const loadTrendingSolutions = async () => {
       try {
-        const posts = await postsApi.getPosts({ limit: 50 });
+        const posts = (await postsApi.getPosts()).slice(0, 120);
         // Flatten all solutions from all posts and sort by helpful votes
         const allSolutions: { post: Post; solution: Solution }[] = [];
         

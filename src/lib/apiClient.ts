@@ -113,12 +113,20 @@ class ApiClient {
 
 export const apiClient = new ApiClient(API_BASE_URL);
 
-// Health check to verify backend is available
+// Health check to verify backend is available (cached briefly to avoid repeated failed probes when offline)
+let cachedHealth: { ok: boolean; checkedAt: number } | null = null;
+
 export const checkBackendHealth = async (): Promise<boolean> => {
+  const now = Date.now();
+  if (cachedHealth && now - cachedHealth.checkedAt < 20000) {
+    return cachedHealth.ok;
+  }
   try {
     await apiClient.get('/health');
+    cachedHealth = { ok: true, checkedAt: now };
     return true;
   } catch {
+    cachedHealth = { ok: false, checkedAt: now };
     return false;
   }
 };

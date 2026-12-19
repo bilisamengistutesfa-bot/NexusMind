@@ -40,6 +40,16 @@ import { User, Post } from './types';
 import { auth } from './firebase';
 import { onAuthStateChanged, reload } from 'firebase/auth';
 import { postsApi, userApi } from './lib/backendApi';
+import { checkBackendHealth } from './lib/apiClient';
+import {
+  applyLiveCommunityPulse,
+  createLiveIncomingPost,
+  getCommunityFeedsSnapshot,
+  markPostDeletedLocally,
+  mergePostsWithLocalState,
+  recordVoteDeltaLocally,
+  saveCustomPostLocally
+} from './lib/communityFeedEngine';
 import { registerNotificationServiceWorker, requestNotificationPermission } from './lib/pushNotifications';
 import { listenToNotifications } from './lib/notifications';
 
@@ -299,58 +309,65 @@ const AppContent: React.FC = () => {
     };
   }, []);
 
-  // Load posts from backend API (with fallback to localStorage)
+  // Load posts from backend API (with fallback to 1,000-feed community engine)
   const loadPosts = async () => {
     try {
       const apiPosts = await postsApi.getPosts();
-      
+
       if (apiPosts && apiPosts.length > 0) {
-        setPosts(apiPosts as Post[]);
-        localStorage.setItem('nexus_posts', JSON.stringify(apiPosts));
-        console.log('Loaded posts: from backend API, count:', apiPosts.length);
+        const merged = mergePostsWithLocalState(apiPosts as Post[]);
+        setPosts(merged);
       } else {
-        localStorage.removeItem('nexus_posts');
-        setPosts([]);
-        console.log('Loaded posts: backend feed is empty');
+        setPosts(getCommunityFeedsSnapshot());
       }
     } catch (error) {
-      console.warn('Backend unavailable, using local posts:', error);
-      localStorage.removeItem('nexus_posts');
-      setPosts([]);
-      console.log('Backend unavailable; cleared stale local feed cache');
+      console.warn('Backend unavailable, loading community feeds:', error);
+      setPosts(getCommunityFeedsSnapshot());
     }
   };
 
-  // Real-time synchronization across devices
+  // Real-time synchronization and live community activity pulse
   useEffect(() => {
     let isSyncMounted = true;
-    let syncInterval: NodeJS.Timeout;
+    let liveTick = 0;
+    let livePostSeq = 1;
 
     const syncPosts = async () => {
       try {
-        console.log('Syncing posts with backend...');
-        const apiPosts = await postsApi.getPosts();
-        console.log('API returned posts:', apiPosts ? apiPosts.length : 0);
-        
-        if (isSyncMounted && apiPosts && apiPosts.length > 0) {
-          setPosts(apiPosts as Post[]);
-          localStorage.setItem('nexus_posts', JSON.stringify(apiPosts));
-          console.log('Real-time sync: updated posts array with', apiPosts.length, 'posts');
+        const backendUp = await checkBackendHealth();
+        if (backendUp) {
+          const apiPosts = await postsApi.getPosts();
+          if (isSyncMounted && apiPosts && apiPosts.length > 0) {
+            setPosts(mergePostsWithLocalState(apiPosts as Post[]));
+            return;
+          }
         }
+
+        if (!isSyncMounted) return;
+        liveTick += 1;
+        setPosts((prev) => {
+          const base = prev.length > 0 ? prev : getCommunityFeedsSnapshot();
+          let next = applyLiveCommunityPulse(base, liveTick);
+          if (liveTick % 2 === 0 && livePostSeq <= 24) {
+            const incoming = createLiveIncomingPost(livePostSeq++);
+            next = [incoming, ...next];
+          }
+          return next;
+        });
       } catch (error) {
         console.warn('Real-time sync check failed:', error);
       }
     };
 
-    // Initial load
-    syncPosts();
+    // Set up polling for real-time updates (every 20 seconds)
+    const syncInterval = setInterval(syncPosts, 20000);
 
-    // Set up polling for real-time updates (every 15 seconds)
-    syncInterval = setInterval(syncPosts, 15000);
-
-    // Sync on tab/window focus
-    const handleFocus = () => {
-      syncPosts();
+    // Sync on tab/window focus only if backend is live
+    const handleFocus = async () => {
+      const backendUp = await checkBackendHealth();
+      if (backendUp) {
+        syncPosts();
+      }
     };
     window.addEventListener('focus', handleFocus);
 
@@ -383,63 +400,54 @@ const AppContent: React.FC = () => {
   };
 
   const handleAddPost = async (newPost: Post) => {
-    console.log('handleAddPost called with:', newPost);
     try {
       let createdPost: Post;
-      // If the post was already created by the API (has a valid database ID)
       if (newPost.id && !newPost.id.startsWith('post-') && newPost.id.length >= 20) {
         createdPost = newPost;
       } else {
         const { id: _localId, ...postData } = newPost;
-        console.log('Sending to API:', postData);
         createdPost = (await postsApi.createPost(postData)) as Post;
-        console.log('Created post from API:', createdPost);
       }
-      
-      // Add the new post to the beginning of posts array and deduplicate
-      const updatedPosts = [createdPost, ...posts.filter(p => p.id !== createdPost.id && p.id !== newPost.id)];
-      console.log('Updated posts array:', updatedPosts.length);
-      setPosts(updatedPosts);
-      localStorage.setItem('nexus_posts', JSON.stringify(updatedPosts));
-      console.log('Post saved to state & localStorage');
+
+      saveCustomPostLocally(createdPost);
+      setPosts((prev) => [
+        createdPost,
+        ...prev.filter((p) => p.id !== createdPost.id && p.id !== newPost.id)
+      ]);
     } catch (error) {
       console.error('Error saving post to backend:', error);
-      // Fallback local addition if network/backend fails
       const fallbackPost: Post = {
         ...newPost,
         id: newPost.id || `post-${Date.now()}`
       };
-      const updatedPosts = [fallbackPost, ...posts.filter(p => p.id !== fallbackPost.id)];
-      setPosts(updatedPosts);
-      localStorage.setItem('nexus_posts', JSON.stringify(updatedPosts));
-      console.log('Post saved to localStorage (fallback)');
+      saveCustomPostLocally(fallbackPost);
+      setPosts((prev) => [fallbackPost, ...prev.filter((p) => p.id !== fallbackPost.id)]);
     }
   };
 
   const handleVote = async (postId: string, delta: number) => {
     if (!user) return;
     try {
-      console.log('handleVote called - Post ID:', postId, 'Delta:', delta, 'User ID:', user.id);
       const voteType = delta > 0 ? 'up' : 'down';
-      const result = await postsApi.votePost(postId, user.id, voteType);
-      console.log('Vote API result:', result);
-      const updatedPosts = posts.map(p =>
-        p.id === postId ? { ...p, votes: p.votes + delta } : p
+      recordVoteDeltaLocally(postId, delta);
+      setPosts((prev) =>
+        prev.map((p) => (p.id === postId ? { ...p, votes: Math.max(0, p.votes + delta) } : p))
       );
-      setPosts(updatedPosts);
-      localStorage.setItem('nexus_posts', JSON.stringify(updatedPosts));
+      const backendUp = await checkBackendHealth();
+      if (backendUp) {
+        await postsApi.votePost(postId, user.id, voteType);
+      }
     } catch (error) {
       console.error('Error voting on post:', error);
     }
   };
 
   const handleDeletePost = (postId: string) => {
-    const updatedPosts = posts.filter((post) => post.id !== postId);
-    setPosts(updatedPosts);
-    localStorage.setItem('nexus_posts', JSON.stringify(updatedPosts));
+    markPostDeletedLocally(postId);
+    setPosts((prev) => prev.filter((post) => post.id !== postId));
   };
 
-  const sortedPosts = posts.sort((a, b) => b.timestamp - a.timestamp);
+  const sortedPosts = [...posts].sort((a, b) => b.timestamp - a.timestamp);
 
   if (isLoading) return <Loading />;
 

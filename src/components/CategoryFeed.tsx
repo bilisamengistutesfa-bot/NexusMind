@@ -16,6 +16,11 @@ const CategoryFeed: React.FC<CategoryFeedProps> = ({ user, onVote }) => {
   const isOffline = useOffline();
   const [posts, setPosts] = useState<Post[]>([]);
   const [loading, setLoading] = useState(true);
+  const [visibleCount, setVisibleCount] = useState(20);
+
+  useEffect(() => {
+    setVisibleCount(20);
+  }, [category]);
 
   useEffect(() => {
     const fetchCategoryPosts = async () => {
@@ -159,9 +164,19 @@ const CategoryFeed: React.FC<CategoryFeedProps> = ({ user, onVote }) => {
         {/* Posts */}
         {filteredPosts.length > 0 ? (
           <div className="space-y-4">
-            {filteredPosts.map(post => (
+            {filteredPosts.slice(0, visibleCount).map(post => (
               <PostCard key={post.id} post={post} onVote={onVote} currentUser={user} isOffline={isOffline} />
             ))}
+            {visibleCount < filteredPosts.length && (
+              <div className="flex justify-center py-4">
+                <button
+                  onClick={() => setVisibleCount((prev) => Math.min(prev + 20, filteredPosts.length))}
+                  className="rounded-full border border-slate-200 bg-white px-6 py-2.5 text-sm font-semibold text-slate-700 shadow-sm transition hover:bg-slate-50"
+                >
+                  Load more ({Math.min(visibleCount, filteredPosts.length)} of {filteredPosts.length})
+                </button>
+              </div>
+            )}
           </div>
         ) : (
           <div className="bg-white sm:rounded-xl shadow-sm p-8 text-center">
