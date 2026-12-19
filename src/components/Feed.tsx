@@ -3,7 +3,6 @@ import { useNavigate } from 'react-router-dom';
 import PostCard from './PostCard';
 import { User, Post } from '../types';
 import { useOffline } from '../hooks/useOffline';
-import { FEED_CATEGORIES } from '../data/communityScenarios';
 
 interface FeedProps {
   user: User;
@@ -26,8 +25,6 @@ function readStorageArray(key: string): string[] {
 const Feed: React.FC<FeedProps> = ({ user, posts, onVote, onDelete }) => {
   const navigate = useNavigate();
   const isOffline = useOffline();
-  const [selectedCategory, setSelectedCategory] = useState<string>('All');
-  const [statusFilter, setStatusFilter] = useState<'all' | 'open' | 'solved'>('all');
   const [visibleCount, setVisibleCount] = useState<number>(PAGE_SIZE);
   const [feedCutoffTime, setFeedCutoffTime] = useState<number | null>(null);
   const loadMoreRef = useRef<HTMLDivElement | null>(null);
@@ -70,22 +67,11 @@ const Feed: React.FC<FeedProps> = ({ user, posts, onVote, onDelete }) => {
   }, [visibleByPrivacy, feedCutoffTime]);
 
   const filteredPosts = useMemo(() => {
-    return visibleByPrivacy.filter((post) => {
-      if (feedCutoffTime !== null && post.timestamp > feedCutoffTime && post.userId !== user.id) {
-        return false;
-      }
-      if (selectedCategory !== 'All' && post.category !== selectedCategory) {
-        return false;
-      }
-      if (statusFilter === 'solved' && !post.isSolved) return false;
-      if (statusFilter === 'open' && post.isSolved) return false;
-      return true;
-    });
-  }, [visibleByPrivacy, selectedCategory, statusFilter, feedCutoffTime, user.id]);
-
-  useEffect(() => {
-    setVisibleCount(PAGE_SIZE);
-  }, [selectedCategory, statusFilter]);
+    if (feedCutoffTime === null) return visibleByPrivacy;
+    return visibleByPrivacy.filter(
+      (post) => post.timestamp <= feedCutoffTime || post.userId === user.id
+    );
+  }, [visibleByPrivacy, feedCutoffTime, user.id]);
 
   const displayedPosts = useMemo(
     () => filteredPosts.slice(0, visibleCount),
@@ -130,47 +116,6 @@ const Feed: React.FC<FeedProps> = ({ user, posts, onVote, onDelete }) => {
             >
               What problem are you facing?
             </button>
-          </div>
-        </div>
-
-        {/* Category Mix & Status Filters */}
-        <div className="rounded-[22px] border border-slate-200/80 bg-white/90 px-3 py-3 shadow-[0_8px_20px_rgba(15,23,42,0.04)] sm:px-4">
-          <div className="flex items-center justify-between gap-2 mb-2.5">
-            <div className="flex items-center gap-2 text-xs font-medium text-slate-500">
-              <span className="inline-block h-2 w-2 rounded-full bg-emerald-500 animate-pulse" />
-              <span>{filteredPosts.length.toLocaleString()} live community discussions</span>
-            </div>
-            <div className="flex items-center gap-1 rounded-full bg-slate-100 p-0.5 text-xs">
-              {(['all', 'open', 'solved'] as const).map((status) => (
-                <button
-                  key={status}
-                  onClick={() => setStatusFilter(status)}
-                  className={`rounded-full px-2.5 py-1 font-medium capitalize transition ${
-                    statusFilter === status
-                      ? 'bg-white text-slate-900 shadow-sm'
-                      : 'text-slate-600 hover:text-slate-900'
-                  }`}
-                >
-                  {status === 'all' ? 'All' : status === 'open' ? 'Open' : 'Solved'}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          <div className="flex items-center gap-2 overflow-x-auto pb-1 no-scrollbar">
-            {['All', ...FEED_CATEGORIES].map((category) => (
-              <button
-                key={category}
-                onClick={() => setSelectedCategory(category)}
-                className={`shrink-0 rounded-full px-3.5 py-1.5 text-xs sm:text-sm font-medium transition ${
-                  selectedCategory === category
-                    ? 'bg-[#1877F2] text-white shadow-sm'
-                    : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
-                }`}
-              >
-                {category}
-              </button>
-            ))}
           </div>
         </div>
 
