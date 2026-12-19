@@ -113,7 +113,7 @@ class ApiClient {
 
 export const apiClient = new ApiClient(API_BASE_URL);
 
-// Health check to verify backend is available (cached briefly to avoid repeated failed probes when offline)
+// Health check to verify backend is available (cached briefly with short timeout so cold-starting backends never block UI)
 let cachedHealth: { ok: boolean; checkedAt: number } | null = null;
 
 export const checkBackendHealth = async (): Promise<boolean> => {
@@ -121,12 +121,20 @@ export const checkBackendHealth = async (): Promise<boolean> => {
   if (cachedHealth && now - cachedHealth.checkedAt < 20000) {
     return cachedHealth.ok;
   }
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), 4000);
   try {
-    await apiClient.get('/health');
-    cachedHealth = { ok: true, checkedAt: now };
-    return true;
+    const response = await fetch(`${API_BASE_URL}/health`, {
+      method: 'GET',
+      signal: controller.signal
+    });
+    const ok = response.ok;
+    cachedHealth = { ok, checkedAt: now };
+    return ok;
   } catch {
     cachedHealth = { ok: false, checkedAt: now };
     return false;
+  } finally {
+    clearTimeout(timeoutId);
   }
 };

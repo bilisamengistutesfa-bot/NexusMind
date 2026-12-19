@@ -46,7 +46,7 @@ import {
   createLiveIncomingPost,
   getCommunityFeedsSnapshot,
   markPostDeletedLocally,
-  mergePostsWithLocalState,
+  mergeAllCommunityFeeds,
   recordVoteDeltaLocally,
   saveCustomPostLocally
 } from './lib/communityFeedEngine';
@@ -89,7 +89,7 @@ const ComingSoonPage: React.FC<{ user: User }> = ({ user }) => {
 const AppContent: React.FC = () => {
   const location = useLocation();
   const [user, setUser] = useState<User | null>(null);
-  const [posts, setPosts] = useState<Post[]>([]);
+  const [posts, setPosts] = useState<Post[]>(() => getCommunityFeedsSnapshot());
   const [isLoading, setIsLoading] = useState(true);
   const [isBarsVisible, setIsBarsVisible] = useState(true);
   const getOnboardingStatusForUser = (userId?: string | null) => {
@@ -309,16 +309,12 @@ const AppContent: React.FC = () => {
     };
   }, []);
 
-  // Load posts from backend API (with fallback to 1,000-feed community engine)
+  // Load posts from backend API merged with the 1,000 community feeds
   const loadPosts = async () => {
     try {
-      const apiPosts = await postsApi.getPosts();
-
-      if (apiPosts && apiPosts.length > 0) {
-        const merged = mergePostsWithLocalState(apiPosts as Post[]);
-        setPosts(merged);
-      } else {
-        setPosts(getCommunityFeedsSnapshot());
+      const mergedPosts = await postsApi.getPosts();
+      if (isMountedRef.current && mergedPosts.length > 0) {
+        setPosts(mergedPosts as Post[]);
       }
     } catch (error) {
       console.warn('Backend unavailable, loading community feeds:', error);
@@ -326,27 +322,42 @@ const AppContent: React.FC = () => {
     }
   };
 
+  const isMountedRef = useRef(true);
+  useEffect(() => {
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+    };
+  }, []);
+
   // Real-time synchronization and live community activity pulse
   useEffect(() => {
     let isSyncMounted = true;
     let liveTick = 0;
     let livePostSeq = 1;
+    let cachedBackendPosts: Post[] = [];
 
     const syncPosts = async () => {
       try {
         const backendUp = await checkBackendHealth();
         if (backendUp) {
-          const apiPosts = await postsApi.getPosts();
-          if (isSyncMounted && apiPosts && apiPosts.length > 0) {
-            setPosts(mergePostsWithLocalState(apiPosts as Post[]));
-            return;
+          try {
+            const raw = await postsApi.getPosts();
+            if (Array.isArray(raw)) {
+              cachedBackendPosts = raw;
+            }
+          } catch {
+            // Keep existing community + cached backend posts
           }
         }
 
         if (!isSyncMounted) return;
         liveTick += 1;
         setPosts((prev) => {
-          const base = prev.length > 0 ? prev : getCommunityFeedsSnapshot();
+          const base =
+            prev.length > 0
+              ? mergeAllCommunityFeeds([...prev, ...cachedBackendPosts])
+              : mergeAllCommunityFeeds(cachedBackendPosts);
           let next = applyLiveCommunityPulse(base, liveTick);
           if (liveTick % 2 === 0 && livePostSeq <= 24) {
             const incoming = createLiveIncomingPost(livePostSeq++);

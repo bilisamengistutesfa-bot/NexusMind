@@ -10,6 +10,14 @@ import { SCENARIO_BLUEPRINTS, ScenarioBlueprint } from '../data/communityScenari
 
 export const DEFAULT_FEED_COUNT = 1000;
 
+export function isCommunityPostId(postId: string): boolean {
+  return postId.startsWith('nm-post-') || postId.startsWith('nm-live-');
+}
+
+export function isCommunityUserId(userId: string): boolean {
+  return userId.startsWith('nm-user-');
+}
+
 const CUSTOM_POSTS_KEY = 'nexus_custom_posts';
 const DELETED_POSTS_KEY = 'nexus_deleted_posts';
 const VOTE_DELTAS_KEY = 'nexus_post_vote_deltas';
@@ -414,11 +422,20 @@ export function mergePostsWithLocalState(basePosts: Post[]): Post[] {
 
 let cachedDefaultFeeds: Post[] | null = null;
 
-export function getCommunityFeedsSnapshot(): Post[] {
+function getBaseCommunityFeeds(): Post[] {
   if (!cachedDefaultFeeds) {
     cachedDefaultFeeds = generateCommunityFeeds(DEFAULT_FEED_COUNT);
   }
-  return mergePostsWithLocalState(cachedDefaultFeeds);
+  return cachedDefaultFeeds;
+}
+
+export function mergeAllCommunityFeeds(backendPosts: Post[] = []): Post[] {
+  const safeBackend = Array.isArray(backendPosts) ? backendPosts : [];
+  return mergePostsWithLocalState([...safeBackend, ...getBaseCommunityFeeds()]);
+}
+
+export function getCommunityFeedsSnapshot(): Post[] {
+  return mergePostsWithLocalState(getBaseCommunityFeeds());
 }
 
 export function getCommunityUserById(userId: string): User | null {
